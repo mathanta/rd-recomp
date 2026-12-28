@@ -1,0 +1,16 @@
+# Nothing that comes from a game disc, or is built from it, may be committed.
+game/
+export*/
+build/
+out/
+play/
+NWiiRecomp/
+aurora.A1tW/
+*.iso
+*.rvz
+*.wbfs
+*.wia
+*.ciso
+*.dol
+__pycache__/
+setup.log*

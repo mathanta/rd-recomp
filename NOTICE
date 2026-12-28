@@ -1,0 +1,11 @@
+This project contains no game files. You need your own copy of the game.
+
+Uses NWiiRecomp by Volodymyr Vovchok (BlackLine Interactive), under its own license, which
+allows NON-COMMERCIAL use only: https://github.com/BlackLineInteractive/NWiiRecomp
+patches/nwiirecomp.patch modifies it and is covered by that license.
+
+Uses Aurora by Luke Street (MIT): https://github.com/encounter/aurora
+
+Includes stb_image by Sean Barrett (public domain / MIT).
+
+Not affiliated with or endorsed by Nintendo or Intelligent Systems.

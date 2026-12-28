@@ -1,0 +1,2191 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 537ee83..567e32f 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -71,4 +71,4 @@ add_subdirectory(nWiiRuntime)
+ 
+ # If nWiiStudio relies on external libs like raylib that aren't set up yet, 
+ # it might fail. Let's include it cautiously or just add it.
+-add_subdirectory(nWiiStudio)
+\ No newline at end of file
++# add_subdirectory(nWiiStudio)  # GUI not needed
+\ No newline at end of file
+diff --git a/nWiiRecomp/src/recompiler.cpp b/nWiiRecomp/src/recompiler.cpp
+index b8946e0..55d13e0 100644
+--- a/nWiiRecomp/src/recompiler.cpp
++++ b/nWiiRecomp/src/recompiler.cpp
+@@ -32,6 +32,30 @@ static const std::unordered_set<std::string> &hle_handlers() {
+   // implemented but broke rendering in Mario Party 7, so they stay opt-in via
+   // the TOML until that is understood.
+   static const std::unordered_set<std::string> s = {
++      "CARDCheckAsync",
++      "CARDClose",
++      "CARDCreate",
++      "CARDCreateAsync",
++      "CARDDelete",
++      "CARDDeleteAsync",
++      "CARDFormatAsync",
++      "CARDGetAttributes",
++      "CARDGetResultCode",
++      "CARDGetSerialNo",
++      "CARDGetStatus",
++      "CARDGetStatusEx",
++      "CARDInit",
++      "CARDMountAsync",
++      "CARDOpen",
++      "CARDProbeEx",
++      "CARDRead",
++      "CARDReadAsync",
++      "CARDSetStatus",
++      "CARDSetStatusAsync",
++      "CARDSetStatusExAsync",
++      "CARDUnmount",
++      "CARDWrite",
++      "CARDWriteAsync",
+       "GXLoadNrmMtxImm",
+       "GXLoadPosMtxImm",
+       "GXSetAlphaCompare",
+@@ -50,7 +74,6 @@ static const std::unordered_set<std::string> &hle_handlers() {
+       "OSReport",
+       "PADInit",
+       "PADRead",
+-      "VIWaitForRetrace",
+   };
+   return s;
+ }
+@@ -77,7 +100,11 @@ static std::string bare_symbol(const std::string &name) {
+ }
+ 
+ static bool is_hle_function(const std::string &name) {
+-  return hle_handlers().count(bare_symbol(name)) != 0;
++  const std::string bare = bare_symbol(name);
++  // por: the Aurora build needs the SDK's own GX code writing the FIFO.
++  if (bare.rfind("GX", 0) == 0 && std::getenv("POR_AURORA"))
++    return false;
++  return hle_handlers().count(bare) != 0;
+ }
+ 
+ 
+@@ -181,6 +208,30 @@ std::vector<std::string> Recompiler::generate_cpp(uint32_t entry_point) {
+     hout << "void AXSetVoiceAdpcm(nwii::runtime::CPUContext& ctx);\n";
+     hout << "void AXSetVoiceSrc(nwii::runtime::CPUContext& ctx);\n";
+     hout << "void AXSetVoiceOffsets(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDInit(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDGetResultCode(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDCheckAsync(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDProbeEx(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDMountAsync(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDUnmount(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDFormatAsync(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDOpen(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDClose(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDCreateAsync(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDCreate(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDReadAsync(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDRead(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDWriteAsync(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDWrite(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDDeleteAsync(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDDelete(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDGetStatus(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDSetStatusAsync(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDSetStatus(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDGetStatusEx(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDSetStatusExAsync(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDGetSerialNo(nwii::runtime::CPUContext& ctx);\n";
++    hout << "void CARDGetAttributes(nwii::runtime::CPUContext& ctx);\n";
+     hout << "void DVDInit(nwii::runtime::CPUContext& ctx);\n";
+     hout << "void DVDOpen(nwii::runtime::CPUContext& ctx);\n";
+     hout << "void DVD_Callback(nwii::runtime::CPUContext& ctx);\n";
+@@ -551,6 +602,30 @@ std::vector<std::string> Recompiler::generate_cpp(uint32_t entry_point) {
+     out << "void AXSetVoiceAdpcm(nwii::runtime::CPUContext& ctx);\n";
+     out << "void AXSetVoiceSrc(nwii::runtime::CPUContext& ctx);\n";
+     out << "void AXSetVoiceOffsets(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDInit(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDGetResultCode(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDCheckAsync(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDProbeEx(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDMountAsync(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDUnmount(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDFormatAsync(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDOpen(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDClose(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDCreateAsync(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDCreate(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDReadAsync(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDRead(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDWriteAsync(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDWrite(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDDeleteAsync(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDDelete(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDGetStatus(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDSetStatusAsync(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDSetStatus(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDGetStatusEx(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDSetStatusExAsync(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDGetSerialNo(nwii::runtime::CPUContext& ctx);\n";
++    out << "void CARDGetAttributes(nwii::runtime::CPUContext& ctx);\n";
+     out << "void DVDInit(nwii::runtime::CPUContext& ctx);\n";
+     out << "void DVDOpen(nwii::runtime::CPUContext& ctx);\n";
+     out << "void DVDReadAsyncPrio(nwii::runtime::CPUContext& ctx);\n";
+@@ -957,6 +1032,14 @@ void Recompiler::emit_function(std::ostream &out,
+       << ") nwii::runtime::trace_call(0x" << std::hex << std::uppercase
+       << func.start_address << std::dec << ", ctx);\n";
+ 
++  // por: widescreen. Tell C_MTXPerspective the window's shape so the game's own
++  // view math covers the wider picture. The F1 menu (or POR_43=1) turns it off.
++  if (func.start_address == 0x80202A6C) {
++    out << "    float por_aspect_scale();\n";
++    out << "    if (ctx.pc == 0x80202A6C && ctx.fpr[2] > 1.2 && ctx.fpr[2] < 1.5)\n";
++    out << "        ctx.fpr[2] = ctx.ps1[2] = (float)(ctx.fpr[2] * por_aspect_scale());\n";
++  }
++
+   std::set<uint32_t> valid_addrs;
+   for (const auto &inst : func.instructions) {
+     valid_addrs.insert(inst.address);
+@@ -1059,7 +1142,9 @@ void Recompiler::emit_instruction(std::ostream &out,
+           << "]; // mfgqr" << (spr - 912) << " r" << rD << "\n";
+     } else if (spr == 1) {
+       out << "    ctx.gpr[" << rD << "] = ctx.xer; // mfxer r" << rD << "\n";
+-    } else if (spr >= 920 && spr <= 924) {
++    } else if (spr == 920) {
++      out << "    ctx.gpr[" << rD << "] = ctx.hid2; // mfspr HID2\n";
++    } else if (spr >= 921 && spr <= 924) {
+       out << "    ctx.gpr[" << rD << "] = 0; // mfspr HID " << spr << "\n";
+     } else if (spr == 1008) {
+       out << "    ctx.gpr[" << rD << "] = 0; // mfspr HID0 (stub)\n";
+@@ -1091,6 +1176,12 @@ void Recompiler::emit_instruction(std::ostream &out,
+       out << "    ctx.srr1 = ctx.gpr[" << rS << "]; // mtsrr1 r" << rS << "\n";
+     } else if (spr == 22) {
+       out << "    ctx.write_dec(ctx.gpr[" << rS << "]); // mtdec r" << rS << "\n";
++    } else if (spr == 920) {
++      out << "    ctx.hid2 = ctx.gpr[" << rS << "]; // mtspr HID2\n";
++    } else if (spr == 922) {
++      out << "    ctx.dma_u = ctx.gpr[" << rS << "]; // mtspr DMAU\n";
++    } else if (spr == 923) {
++      out << "    ctx.lc_dma(ctx.gpr[" << rS << "]); // mtspr DMAL\n";
+     } else if (spr >= 912 && spr <= 919) {
+       out << "    ctx.gqr[" << (spr - 912) << "] = ctx.gpr[" << rS
+           << "]; // mtgqr" << (spr - 912) << " r" << rS << "\n";
+@@ -1428,6 +1519,7 @@ void Recompiler::emit_instruction(std::ostream &out,
+         out << "        ctx.msr = ctx.srr1; // rfi: restore MSR from SRR1\n";
+         out << "        ctx.pc = ctx.srr0;  // rfi: jump to SRR0\n";
+         out << "        ctx.dispatch_saved_ctx = 0; // exit ISR\n";
++        out << "        ctx.resume_fp();\n";
+         out << "        if (!ee_was && (ctx.msr & 0x8000)) {\n";
+         out << "            if (process_pending_callbacks(ctx)) return;\n";
+         out << "        }\n";
+@@ -1644,6 +1736,8 @@ void Recompiler::emit_instruction(std::ostream &out,
+           << " << \" at 0x\" << std::hex << ctx.pc << std::dec << \"\\n\"; "
+              "std::exit(1);\n";
+     }
++    // Gekko writes single-precision results to both paired-single lanes.
++    out << "    ctx.ps1[" << fD << "] = ctx.fpr[" << fD << "];\n";
+   } else if (ppc_inst.opcode() == 63) {
+     uint32_t xo = (ppc_inst.value() >> 1) & 0x3FF;
+     uint32_t fD = ppc_inst.rd();
+@@ -1662,6 +1756,7 @@ void Recompiler::emit_instruction(std::ostream &out,
+     } else if (xo == 12) { 
+       out << "    ctx.fpr[" << fD << "] = (double)(float)ctx.fpr[" << fB
+           << "]; // frsp\n";
++      out << "    ctx.ps1[" << fD << "] = ctx.fpr[" << fD << "];\n";
+     } else if (xo == 15) { 
+       out << "    {\n";
+       out << "        uint32_t i_val = (uint32_t)(int32_t)ctx.fpr[" << fB
+@@ -2326,7 +2421,7 @@ void Recompiler::emit_instruction(std::ostream &out,
+           << "], ctx.fpr[" << ppc_inst.rs() << "]); // stfdux\n";
+       out << "    ctx.gpr[" << rA << "] += ctx.gpr[" << rB << "];\n";
+     } else if (xo == 983) { 
+-      out << "    ctx.mmu.write32(ctx.gpr[" << rA << "] + ctx.gpr[" << rB
++      out << "    ctx.mmu.write32(" << (rA ? "ctx.gpr[" + std::to_string(rA) + "] + " : std::string()) << "ctx.gpr[" << rB
+           << "], (uint32_t)(int32_t)ctx.fpr[" << ppc_inst.rs()
+           << "]); // stfiwx\n";
+     } else if (xo == 790) { 
+@@ -2342,7 +2437,8 @@ void Recompiler::emit_instruction(std::ostream &out,
+           << "], __builtin_bswap32(ctx.gpr[" << ppc_inst.rs()
+           << "])); // stwbrx\n";
+     } else if (xo == 1014) { 
+-      out << "    // dcbz (data cache block zero) - stub\n";
++      out << "    ctx.dcbz(" << (rA ? "ctx.gpr[" + std::to_string(rA) + "] + " : std::string())
++          << "ctx.gpr[" << rB << "]); // dcbz\n";
+     } else if (xo == 55) { 
+       out << "    { uint32_t ea = ctx.gpr[" << rA << "] + ctx.gpr[" << rB
+           << "]; ";
+@@ -2389,6 +2485,13 @@ void Recompiler::emit_instruction(std::ostream &out,
+       out << "            }\n";
+       out << "        }\n";
+       out << "    }\n";
++    } else if (xo == 512) {
++      uint32_t crfD = ppc_inst.rd() >> 2; // mcrxr
++      out << "    ctx.cr[" << crfD << "].lt = (ctx.xer >> 31) & 1;\n";
++      out << "    ctx.cr[" << crfD << "].gt = (ctx.xer >> 30) & 1;\n";
++      out << "    ctx.cr[" << crfD << "].eq = (ctx.xer >> 29) & 1;\n";
++      out << "    ctx.cr[" << crfD << "].so = 0;\n";
++      out << "    ctx.xer &= 0x0FFFFFFF;\n";
+     } else if (xo == 566) { 
+       out << "    // tlbsync (no-op)\n";
+     } else {
+@@ -2470,7 +2573,22 @@ void Recompiler::emit_instruction(std::ostream &out,
+     uint32_t frB = ppc_inst.rb();
+     uint32_t frC = ppc_inst.rc();
+ 
+-    if (xo == 21) {
++    uint32_t xo6 = (inst.opcode >> 1) & 0x3F;
++    if (xo6 == 6 || xo6 == 7 || xo6 == 38 || xo6 == 39) {
++      // psq_lx / psq_stx / psq_lux / psq_stux
++      uint32_t W = (inst.opcode >> 10) & 1, I = (inst.opcode >> 7) & 7;
++      bool store = (xo6 & 1), update = xo6 >= 38;
++      std::string ea = (frA == 0 && !update)
++                           ? "ctx.gpr[" + std::to_string(frB) + "]"
++                           : "ctx.gpr[" + std::to_string(frA) + "] + ctx.gpr[" +
++                                 std::to_string(frB) + "]";
++      out << "    { uint32_t ea = " << ea << "; ctx."
++          << (store ? "psq_store(" : "psq_load(") << frD << ", ea, " << W << ", "
++          << I << ");";
++      if (update)
++        out << " ctx.gpr[" << frA << "] = ea;";
++      out << " } // psq_x\n";
++    } else if (xo == 21) {
+       out << "    ctx.ps_add(" << frD << ", " << frA << ", " << frB << ");\n";
+     } else if (xo == 20) {
+       out << "    ctx.ps_sub(" << frD << ", " << frA << ", " << frB << ");\n";
+@@ -2542,7 +2660,8 @@ void Recompiler::emit_instruction(std::ostream &out,
+       out << "    ctx.ps_cmpo1(" << (frD >> 2) << ", " << frA << ", " << frB
+           << ");\n";
+     } else if (xo_10 == 1014) {
+-      out << "    // dcbz_l (no-op)\n";
++      out << "    ctx.dcbz(" << (frA ? "ctx.gpr[" + std::to_string(frA) + "] + " : std::string())
++          << "ctx.gpr[" << frB << "]); // dcbz_l\n";
+     } else {
+       out << "    std::cerr << \"UNIMPLEMENTED Opcode 4 (ps_*) XO \" << " << xo
+           << " << \" XO_10 \" << " << xo_10
+diff --git a/nWiiRuntime/CMakeLists.txt b/nWiiRuntime/CMakeLists.txt
+index efe88d5..4a20cec 100644
+--- a/nWiiRuntime/CMakeLists.txt
++++ b/nWiiRuntime/CMakeLists.txt
+@@ -34,6 +34,7 @@ add_library(nwiiruntime STATIC
+     src/hle/memory.cpp
+     src/hle/gx.cpp
+     src/hle/pad.cpp
++    src/hle/card.cpp
+     src/hle/dvd.cpp
+     src/hle/gx/fifo_parser.cpp
+     src/hle/gx/gx_matrix_seam.cpp
+diff --git a/nWiiRuntime/include/runtime/cpu_context.h b/nWiiRuntime/include/runtime/cpu_context.h
+index 4b70890..1398e9d 100644
+--- a/nWiiRuntime/include/runtime/cpu_context.h
++++ b/nWiiRuntime/include/runtime/cpu_context.h
+@@ -1,10 +1,20 @@
+ #pragma once
++#ifdef _MSC_VER
++#define POR_INLINE __forceinline
++#else
++#define POR_INLINE inline
++#endif
++#include <cstdio>
++#include <cstring>
++#include <cstdlib>
+ #include <array>
+ #include <cmath>
+ #include <chrono>
+ #include <csetjmp>
+ #include <cstdint>
+ #include <cstring>
++#include <unordered_map>
++#include <utility>
+ #include <iostream>
+ #include <vector>
+ #include <mutex>
+@@ -58,14 +68,22 @@ extern uint32_t g_watch_addr;
+ struct MMU {
+   std::vector<uint8_t> mem1;
+   std::vector<uint8_t> mem2;
++  // por: 16 KB locked L1 cache, mapped at 0xE0000000 (THP video uses it).
++  uint8_t locked_cache[16 * 1024 + 8] = {};
++  // por: called when the OS changes the current OSContext (0x800000D4).
++  void (*on_context_switch)(void *, uint32_t, uint32_t) = nullptr;
++  void *context_switch_user = nullptr;
+ 
+   MMU() {
+     mem1.resize(24 * 1024 * 1024 + 8, 0); 
+     mem2.resize(64 * 1024 * 1024 + 8, 0); 
+   }
+ 
+-  inline uint8_t *get_ptr(uint32_t addr) {
++  POR_INLINE uint8_t *get_ptr(uint32_t addr) {
+     uint32_t paddr = addr & 0x3FFFFFFF; 
++    if (paddr >= 0x20000000 && paddr < 0x20000000 + 16 * 1024) {
++        return &locked_cache[paddr - 0x20000000];
++    }
+     if (paddr < mem1.size() - 8) {
+         return &mem1[paddr];
+     } else if (paddr >= 0x10000000 && paddr < 0x10000000 + mem2.size() - 8) {
+@@ -79,7 +97,7 @@ struct MMU {
+              (paddr >= 0x0D000000 && paddr < 0x0D010000);
+   }
+ 
+-  uint8_t read8(uint32_t addr) {
++  POR_INLINE uint8_t read8(uint32_t addr) {
+     uint32_t paddr = addr & 0x3FFFFFFF;
+ 
+     if (is_hw_reg(paddr)) {
+@@ -94,7 +112,7 @@ struct MMU {
+ 
+   void custom_watch(uint32_t, uint32_t, int) {}
+ 
+-  void write8(uint32_t addr, uint8_t value) {
++  POR_INLINE void write8(uint32_t addr, uint8_t value) {
+     custom_watch(addr, value, 8);
+     uint32_t paddr = addr & 0x3FFFFFFF;
+     if (g_watch_addr && (paddr & ~3u) == (g_watch_addr & 0x3FFFFFFC))
+@@ -110,7 +128,7 @@ struct MMU {
+     if (ptr) *ptr = value;
+   }
+ 
+-  uint16_t read16(uint32_t addr) {
++  POR_INLINE uint16_t read16(uint32_t addr) {
+     uint32_t paddr = addr & 0x3FFFFFFF;
+ 
+     if (is_hw_reg(paddr)) return HW_Reg_Read16(paddr);
+@@ -120,7 +138,7 @@ struct MMU {
+     return 0;
+   }
+ 
+-  void write16(uint32_t addr, uint16_t value) {
++  POR_INLINE void write16(uint32_t addr, uint16_t value) {
+     custom_watch(addr, value, 16);
+     uint32_t paddr = addr & 0x3FFFFFFF;
+     if (g_watch_addr && (paddr & ~3u) == (g_watch_addr & 0x3FFFFFFC))
+@@ -133,7 +151,7 @@ struct MMU {
+     if (ptr) { ptr[0] = value >> 8; ptr[1] = value & 0xFF; }
+   }
+ 
+-  uint32_t read32(uint32_t addr) {
++  POR_INLINE uint32_t read32(uint32_t addr) {
+     uint32_t paddr = addr & 0x3FFFFFFF;
+     if (paddr == 0x0000000C) return 0; 
+ 
+@@ -146,10 +164,14 @@ struct MMU {
+     return val;
+   }
+ 
+-  void write32(uint32_t addr, uint32_t value) {
++  POR_INLINE void write32(uint32_t addr, uint32_t value) {
+     custom_watch(addr, value, 32);
+     uint32_t paddr = addr & 0x3FFFFFFF;
+     if (paddr == 0x0000000C) return; 
++    if (paddr == 0x000000D4 && on_context_switch) {
++      const uint32_t old = read32(addr);
++      if (old != value) on_context_switch(context_switch_user, old, value);
++    }
+     if (g_watch_addr && (paddr & ~3u) == (g_watch_addr & 0x3FFFFFFC))
+       watch_hit(addr, value, 32);
+ 
+@@ -194,13 +216,13 @@ struct MMU {
+     }
+   }
+ 
+-  uint64_t read64(uint32_t addr) {
++  POR_INLINE uint64_t read64(uint32_t addr) {
+     uint8_t *ptr = get_ptr(addr);
+     if (!ptr) return 0;
+     return ((uint64_t)ptr[0] << 56) | ((uint64_t)ptr[1] << 48) | ((uint64_t)ptr[2] << 40) | ((uint64_t)ptr[3] << 32) |
+            ((uint64_t)ptr[4] << 24) | ((uint64_t)ptr[5] << 16) | ((uint64_t)ptr[6] << 8) | ptr[7];
+   }
+-  void write64(uint32_t addr, uint64_t value) {
++  POR_INLINE void write64(uint32_t addr, uint64_t value) {
+     uint32_t paddr = addr & 0x3FFFFFFF;
+     if (g_watch_addr && (paddr & ~7u) == (g_watch_addr & 0x3FFFFFF8))
+       watch_hit(addr, value >> 32, 64);
+@@ -244,6 +266,26 @@ struct CPUContext {
+   std::array<uint32_t, 8> gqr;
+   std::array<uint32_t, 4> sprg; 
+ 
++  // por: Gekko HID2 and the locked-cache DMA registers.
++  uint32_t hid2 = 0, dma_u = 0;
++  void lc_dma(uint32_t dma_l) {
++    if (!(dma_l & 0x2)) return;  // trigger bit
++    uint32_t lines = ((dma_u & 0x1F) << 2) | ((dma_l >> 2) & 3);
++    if (lines == 0) lines = 128;
++    const uint32_t mem = dma_u & ~0x1Fu, cache = dma_l & ~0x1Fu;
++    uint8_t *m = mmu.get_ptr(mem), *c = mmu.get_ptr(cache);
++    uint8_t *m_end = mmu.get_ptr(mem + lines * 32 - 1), *c_end = mmu.get_ptr(cache + lines * 32 - 1);
++    if (!m || !c || !m_end || !c_end) return;
++    if (dma_l & 0x10) std::memcpy(c, m, lines * 32);  // load into the cache
++    else std::memcpy(m, c, lines * 32);               // store to memory
++  }
++
++  // por: zero one 32-byte cache block (dcbz / dcbz_l).
++  void dcbz(uint32_t ea) {
++    if (mmu.is_hw_reg(ea & 0x3FFFFFFF)) return;
++    if (uint8_t *p = mmu.get_ptr(ea & ~0x1Fu)) std::memset(p, 0, 32);
++  }
++
+   struct BackupState {
+     std::array<uint32_t, 32> gpr;
+     std::array<double, 32> fpr;
+@@ -285,6 +327,9 @@ struct CPUContext {
+ 
+   
+   bool ext_resched_pending = false;
++  // por: where an HLE callback saved the interrupted state, and the thread then.
++  uint32_t hle_cb_ctx = 0;
++  uint32_t hle_cb_thread = 0;
+ 
+   
+ 
+@@ -348,7 +393,42 @@ struct CPUContext {
+   }
+ 
+   CPUContext() : gpr{0}, fpr{0.0}, ps1{0.0}, cr{}, pc(0), lr(0), ctr(0), xer(0), 
+-                 msr(0), fpscr(0), srr0(0), srr1(0), gqr{0}, exception_pc(0), is_running(true), vblank_pending(false) {}
++                 msr(0), fpscr(0), srr0(0), srr1(0), gqr{0}, exception_pc(0), is_running(true), vblank_pending(false) {
++    // por: the OS switches FPU registers lazily with an "FP unavailable" trap,
++    // which recompiled code never raises. Swap them per OSContext instead.
++    mmu.context_switch_user = this;
++    mmu.on_context_switch = [](void *self, uint32_t old, uint32_t next) {
++      auto &c = *static_cast<CPUContext *>(self);
++      // An interrupted context keeps what it had, not what the handler left.
++      if (old) {
++        auto p = c.fp_parked.find(old);
++        c.fp_saved[old] = p != c.fp_parked.end() ? p->second : std::make_pair(c.fpr, c.ps1);
++      }
++      auto it = c.fp_saved.find(next);
++      if (it != c.fp_saved.end()) { c.fpr = it->second.first; c.ps1 = it->second.second; }
++    };
++  }
++  std::unordered_map<uint32_t, std::pair<std::array<double, 32>, std::array<double, 32>>> fp_saved;
++  // por: the console protects FPU registers from interrupt handlers with a lazy
++  // trap that recompiled code never takes, so park them on the way in and put
++  // them back when that context resumes (rfi or the HLE return).
++  decltype(fp_saved) fp_parked;
++  uint64_t fp_rescued = 0;
++  void park_fp(uint32_t c) { fp_parked[c] = {fpr, ps1}; }
++  void resume_fp() {
++    auto it = fp_parked.find(mmu.read32(0x800000D4));
++    if (it == fp_parked.end()) return;
++    if (std::memcmp(fpr.data(), it->second.first.data(), sizeof(double) * 32) != 0 ||
++        std::memcmp(ps1.data(), it->second.second.data(), sizeof(double) * 32) != 0) {
++      ++fp_rescued;
++      if (fp_rescued == 1 || fp_rescued % 500 == 0)
++        std::fprintf(stderr, "[FP] restored after an interrupt changed them: %llu\n",
++                     (unsigned long long)fp_rescued);
++      fpr = it->second.first;
++      ps1 = it->second.second;
++    }
++    fp_parked.erase(it);
++  }
+ 
+   void queue_callback(uint32_t cb, uint32_t arg1, uint32_t arg2, bool is_irq = false) {
+     std::lock_guard<std::mutex> lock(cb_mutex);
+@@ -360,7 +440,8 @@ struct CPUContext {
+     uint32_t gqr_val = gqr[I];
+     uint32_t ld_type = (gqr_val >> 16) & 0x7;
+     uint32_t ld_scale = (gqr_val >> 24) & 0x3F;
+-    float scale = std::pow(2.0f, -((int)ld_scale));
++    // Quantization scales are signed 6-bit.
++    float scale = std::ldexp(1.0f, -((int)(ld_scale ^ 32) - 32));
+ 
+     auto load_element = [&](uint32_t a) -> double {
+       switch (ld_type) {
+@@ -394,7 +475,12 @@ struct CPUContext {
+     uint32_t gqr_val = gqr[I];
+     uint32_t st_type = gqr_val & 0x7;
+     uint32_t st_scale = (gqr_val >> 8) & 0x3F;
+-    float scale = std::pow(2.0f, (int)st_scale);
++    float scale = std::ldexp(1.0f, (int)(st_scale ^ 32) - 32);
++    // Integer stores saturate on hardware (video decoders depend on it).
++    auto quant = [scale](double v, double lo, double hi) -> int {
++      v *= scale;
++      return !(v > lo) ? (int)lo : (v >= hi ? (int)hi : (int)v);
++    };
+ 
+     auto store_element = [&](uint32_t a, double val) {
+       switch (st_type) {
+@@ -402,16 +488,16 @@ struct CPUContext {
+         mmu.write_f32(a, (float)val);
+         break;
+       case 4:
+-        mmu.write8(a, (uint8_t)(val * scale));
++        mmu.write8(a, (uint8_t)quant(val, 0, 255));
+         break;
+       case 5:
+-        mmu.write16(a, (uint16_t)(val * scale));
++        mmu.write16(a, (uint16_t)quant(val, 0, 65535));
+         break;
+       case 6:
+-        mmu.write8(a, (int8_t)(val * scale));
++        mmu.write8(a, (uint8_t)quant(val, -128, 127));
+         break;
+       case 7:
+-        mmu.write16(a, (int16_t)(val * scale));
++        mmu.write16(a, (uint16_t)quant(val, -32768, 32767));
+         break;
+       }
+     };
+@@ -473,16 +559,18 @@ struct CPUContext {
+     ps1[D] = (float)t;
+   }
+   inline void ps_muls0(uint32_t D, uint32_t A, uint32_t C) {
+-    fpr[D] = fpr[A] * fpr[C];
+-    ps1[D] = ps1[A] * fpr[C];
++    const double c = fpr[C];  // D may alias C
++    fpr[D] = fpr[A] * c;
++    ps1[D] = ps1[A] * c;
+   }
+   inline void ps_muls1(uint32_t D, uint32_t A, uint32_t C) {
+     fpr[D] = fpr[A] * ps1[C];
+     ps1[D] = ps1[A] * ps1[C];
+   }
+   inline void ps_madds0(uint32_t D, uint32_t A, uint32_t C, uint32_t B) {
+-    fpr[D] = std::fma(fpr[A], fpr[C], fpr[B]);
+-    ps1[D] = std::fma(ps1[A], fpr[C], ps1[B]);
++    const double c = fpr[C];  // D may alias C
++    fpr[D] = std::fma(fpr[A], c, fpr[B]);
++    ps1[D] = std::fma(ps1[A], c, ps1[B]);
+   }
+   inline void ps_madds1(uint32_t D, uint32_t A, uint32_t C, uint32_t B) {
+     fpr[D] = std::fma(fpr[A], ps1[C], fpr[B]);
+diff --git a/nWiiRuntime/include/runtime/hw/hw.h b/nWiiRuntime/include/runtime/hw/hw.h
+index 53cf3e7..e4154be 100644
+--- a/nWiiRuntime/include/runtime/hw/hw.h
++++ b/nWiiRuntime/include/runtime/hw/hw.h
+@@ -31,6 +31,7 @@ int dsp_pending_os_interrupt();
+ void di_tick();  
+ 
+ size_t dsp_audio_pull(int16_t* out, size_t frames);
++size_t dsp_audio_queued();  // frames waiting to be pulled
+ void pe_signal_token(uint32_t token, bool raise_interrupt); 
+ void pe_signal_finish();                                    
+ 
+diff --git a/nWiiRuntime/src/hle/card.cpp b/nWiiRuntime/src/hle/card.cpp
+new file mode 100644
+index 0000000..4cc83b2
+--- /dev/null
++++ b/nWiiRuntime/src/hle/card.cpp
+@@ -0,0 +1,378 @@
++// por: file-backed memory card in slot A. Replaces the SDK CARD API.
++// Each save is a .gci file (64-byte directory entry + 8 KB blocks), the same
++// format Dolphin's GCI folder uses, so saves can be moved in and out.
++#include "runtime/cpu_context.h"
++#include "runtime/event_scheduler.h"
++#include <algorithm>
++#include <cstdio>
++#include <cstring>
++#include <filesystem>
++#include <fstream>
++#include <string>
++#include <vector>
++
++using namespace nwii::runtime;
++namespace fs = std::filesystem;
++
++namespace {
++
++constexpr int32_t READY = 0, BUSY = -1, NOCARD = -3, NOFILE = -4, IOERR = -5,
++                  EXIST = -7, NOENT = -8, INSSPACE = -9, NAMETOOLONG = -12,
++                  LIMIT = -11, FATAL = -128;
++constexpr uint32_t SECTOR = 8192, ENT = 64, MAX_FILES = 127, BLOCKS = 251;
++
++struct File {
++    uint8_t ent[ENT];
++    std::vector<uint8_t> data;
++    bool used = false;
++    std::string path;
++};
++
++File g_files[MAX_FILES];
++int32_t g_result[2] = {READY, NOCARD};
++bool g_loaded = false;
++
++const char* kDir = "save";
++
++uint16_t be16(const uint8_t* p) { return (uint16_t)(p[0] << 8 | p[1]); }
++
++void load() {
++    if (g_loaded) return;
++    g_loaded = true;
++    std::error_code ec;
++    fs::create_directories(kDir, ec);
++    std::vector<fs::path> paths;
++    for (auto& e : fs::directory_iterator(kDir, ec))
++        if (e.path().extension() == ".gci") paths.push_back(e.path());
++    std::sort(paths.begin(), paths.end());
++    uint32_t n = 0;
++    for (auto& p : paths) {
++        if (n >= MAX_FILES) break;
++        std::ifstream in(p, std::ios::binary);
++        File f;
++        if (!in.read((char*)f.ent, ENT)) continue;
++        uint32_t size = be16(f.ent + 0x38) * SECTOR;
++        if (size == 0 || size > BLOCKS * SECTOR) continue;
++        f.data.assign(size, 0);
++        in.read((char*)f.data.data(), size);
++        f.used = true;
++        f.path = p.string();
++        g_files[n++] = std::move(f);
++    }
++    std::fprintf(stderr, "[CARD] %u save file(s) in %s/\n", n, kDir);
++}
++
++bool flush(File& f) {
++    std::string tmp = f.path + ".tmp";
++    {
++        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
++        out.write((char*)f.ent, ENT);
++        out.write((char*)f.data.data(), f.data.size());
++        if (!out) return false;
++    }
++    std::error_code ec;
++    fs::rename(tmp, f.path, ec);  // never leave a half-written save behind
++    return !ec;
++}
++
++std::string guest_string(CPUContext& ctx, uint32_t addr, size_t max) {
++    std::string s;
++    for (size_t i = 0; i < max; ++i) {
++        char c = (char)ctx.mmu.read8(addr + i);
++        if (!c) break;
++        s += c;
++    }
++    return s;
++}
++
++int find(const std::string& name) {
++    for (uint32_t i = 0; i < MAX_FILES; ++i)
++        if (g_files[i].used &&
++            std::strncmp((const char*)g_files[i].ent + 8, name.c_str(), 32) == 0)
++            return (int)i;
++    return -1;
++}
++
++uint32_t used_blocks() {
++    uint32_t n = 0;
++    for (auto& f : g_files)
++        if (f.used) n += (uint32_t)(f.data.size() / SECTOR);
++    return n;
++}
++
++void write_file_info(CPUContext& ctx, uint32_t fi, int32_t chan, int32_t no) {
++    ctx.mmu.write32(fi + 0x00, chan);
++    ctx.mmu.write32(fi + 0x04, no);
++    ctx.mmu.write32(fi + 0x08, 0);
++    ctx.mmu.write32(fi + 0x0C, no >= 0 ? (uint32_t)g_files[no].data.size() : 0);
++    ctx.mmu.write16(fi + 0x10, 5);
++}
++
++// The result shows up a little later, as on hardware: CARDGetResultCode reads
++// BUSY until then, and the callback runs after it.
++void finish_async(CPUContext& ctx, int32_t chan, uint32_t cb, int32_t res) {
++    g_result[chan & 1] = BUSY;
++    EventScheduler::get().schedule_after(81000, [chan, cb, res](CPUContext& c, uint64_t) {
++        g_result[chan & 1] = res;
++        if (cb) c.queue_callback(cb, (uint32_t)chan, (uint32_t)res);
++    });
++    ctx.gpr[3] = (uint32_t)READY;
++}
++
++int32_t chan_of(uint32_t c) { return c == 0 ? READY : NOCARD; }
++
++int32_t do_create(CPUContext& ctx, int32_t chan, uint32_t name_addr, uint32_t size, uint32_t fi) {
++    load();
++    if (chan != 0) return NOCARD;
++    std::string name = guest_string(ctx, name_addr, 33);
++    if (name.empty() || name.size() > 32) return NAMETOOLONG;
++    if (find(name) >= 0) return EXIST;
++    if (size == 0 || size % SECTOR) return FATAL;
++    if (used_blocks() + size / SECTOR > BLOCKS) return INSSPACE;
++    int no = -1;
++    for (uint32_t i = 0; i < MAX_FILES; ++i)
++        if (!g_files[i].used) { no = (int)i; break; }
++    if (no < 0) return NOENT;
++
++    File f;
++    std::memset(f.ent, 0, ENT);
++    for (int i = 0; i < 4; ++i) f.ent[i] = ctx.mmu.read8(0x80000000 + i);      // game code
++    for (int i = 0; i < 2; ++i) f.ent[4 + i] = ctx.mmu.read8(0x80000004 + i);  // maker
++    f.ent[6] = 0xFF;
++    std::memcpy(f.ent + 8, name.data(), name.size());
++    std::memset(f.ent + 0x2C, 0xFF, 4);  // icon address
++    f.ent[0x34] = 0x04;                  // public
++    f.ent[0x37] = 5;
++    f.ent[0x38] = (uint8_t)((size / SECTOR) >> 8);
++    f.ent[0x39] = (uint8_t)(size / SECTOR);
++    f.ent[0x3A] = f.ent[0x3B] = 0xFF;
++    std::memset(f.ent + 0x3C, 0xFF, 4);  // comment address
++    f.data.assign(size, 0);
++    f.used = true;
++
++    std::string safe;
++    for (char c : name)
++        safe += (std::isalnum((unsigned char)c) || c == '-' || c == '_') ? c : '_';
++    f.path = std::string(kDir) + "/" + std::string((char*)f.ent, 4) + "-" + safe + ".gci";
++    g_files[no] = std::move(f);
++    if (!flush(g_files[no])) { g_files[no].used = false; return IOERR; }
++    write_file_info(ctx, fi, chan, no);
++    return READY;
++}
++
++int32_t do_rw(CPUContext& ctx, uint32_t fi, uint32_t buf, int32_t len, int32_t off, bool write) {
++    load();
++    int32_t no = (int32_t)ctx.mmu.read32(fi + 4);
++    if (no < 0 || no >= (int32_t)MAX_FILES || !g_files[no].used) return NOFILE;
++    File& f = g_files[no];
++    if (len < 0 || off < 0 || (uint64_t)off + (uint64_t)len > f.data.size()) return LIMIT;
++    if (write) {
++        for (int32_t i = 0; i < len; ++i) f.data[off + i] = ctx.mmu.read8(buf + i);
++        if (!flush(f)) return IOERR;
++    } else {
++        for (int32_t i = 0; i < len; ++i) ctx.mmu.write8(buf + i, f.data[off + i]);
++    }
++    ctx.mmu.write32(fi + 8, off + len);
++    return READY;
++}
++
++int32_t do_delete(CPUContext& ctx, int32_t chan, uint32_t name_addr) {
++    load();
++    if (chan != 0) return NOCARD;
++    int no = find(guest_string(ctx, name_addr, 33));
++    if (no < 0) return NOFILE;
++    std::error_code ec;
++    fs::rename(g_files[no].path, g_files[no].path + ".deleted", ec);  // keep a copy
++    g_files[no].used = false;
++    return ec ? IOERR : READY;
++}
++
++int32_t do_set_status(CPUContext& ctx, int32_t chan, int32_t no, uint32_t st) {
++    load();
++    if (chan != 0) return NOCARD;
++    if (no < 0 || no >= (int32_t)MAX_FILES || !g_files[no].used) return NOFILE;
++    File& f = g_files[no];
++    f.ent[7] = ctx.mmu.read8(st + 0x2E);                                            // banner format
++    for (int i = 0; i < 4; ++i) f.ent[0x2C + i] = ctx.mmu.read8(st + 0x30 + i);     // icon address
++    for (int i = 0; i < 4; ++i) f.ent[0x30 + i] = ctx.mmu.read8(st + 0x34 + i);     // icon format, speed
++    for (int i = 0; i < 4; ++i) f.ent[0x3C + i] = ctx.mmu.read8(st + 0x38 + i);     // comment address
++    uint32_t t = (uint32_t)(ctx.read_timebase() / ctx.tb_freq);                     // seconds since 2000
++    for (int i = 0; i < 4; ++i) f.ent[0x28 + i] = (uint8_t)(t >> (24 - 8 * i));
++    return flush(f) ? READY : IOERR;
++}
++
++}  // namespace
++
++extern "C" {
++
++void CARDInit(CPUContext& ctx) { load(); }
++
++void CARDGetResultCode(CPUContext& ctx) {
++    uint32_t c = ctx.gpr[3];
++    ctx.gpr[3] = (uint32_t)(c < 2 ? g_result[c] : FATAL);
++}
++
++void CARDProbeEx(CPUContext& ctx) {
++    int32_t r = chan_of(ctx.gpr[3]);
++    if (r == READY) {
++        if (ctx.gpr[4]) ctx.mmu.write32(ctx.gpr[4], 16);      // 16 Mbit = 251 blocks
++        if (ctx.gpr[5]) ctx.mmu.write32(ctx.gpr[5], SECTOR);
++    }
++    ctx.gpr[3] = (uint32_t)r;
++}
++
++void CARDMountAsync(CPUContext& ctx) {
++    load();
++    int32_t c = ctx.gpr[3];
++    if (c != 0) { g_result[c & 1] = NOCARD; ctx.gpr[3] = (uint32_t)NOCARD; return; }
++    finish_async(ctx, c, ctx.gpr[6], READY);
++}
++
++void CARDUnmount(CPUContext& ctx) { ctx.gpr[3] = (uint32_t)chan_of(ctx.gpr[3]); }
++
++void CARDCheckAsync(CPUContext& ctx) {
++    int32_t c = ctx.gpr[3];
++    if (c != 0) { ctx.gpr[3] = (uint32_t)NOCARD; return; }
++    finish_async(ctx, c, ctx.gpr[4], READY);
++}
++
++// Formatting would wipe saves; this card is always formatted already.
++void CARDFormatAsync(CPUContext& ctx) {
++    int32_t c = ctx.gpr[3];
++    if (c != 0) { ctx.gpr[3] = (uint32_t)NOCARD; return; }
++    finish_async(ctx, c, ctx.gpr[4], READY);
++}
++
++void CARDOpen(CPUContext& ctx) {
++    load();
++    int32_t c = ctx.gpr[3];
++    uint32_t fi = ctx.gpr[5];
++    if (c != 0) { ctx.gpr[3] = (uint32_t)NOCARD; return; }
++    int no = find(guest_string(ctx, ctx.gpr[4], 33));
++    write_file_info(ctx, fi, c, no);
++    g_result[0] = no < 0 ? NOFILE : READY;
++    ctx.gpr[3] = (uint32_t)g_result[0];
++}
++
++void CARDClose(CPUContext& ctx) {
++    ctx.mmu.write32(ctx.gpr[3], 0xFFFFFFFF);
++    ctx.gpr[3] = READY;
++}
++
++void CARDCreateAsync(CPUContext& ctx) {
++    int32_t c = ctx.gpr[3];
++    uint32_t cb = ctx.gpr[7];
++    int32_t r = do_create(ctx, c, ctx.gpr[4], ctx.gpr[5], ctx.gpr[6]);
++    if (r != READY) { g_result[c & 1] = r; ctx.gpr[3] = (uint32_t)r; return; }
++    finish_async(ctx, c, cb, r);
++}
++
++void CARDCreate(CPUContext& ctx) {
++    ctx.gpr[3] = (uint32_t)do_create(ctx, ctx.gpr[3], ctx.gpr[4], ctx.gpr[5], ctx.gpr[6]);
++}
++
++static void rw_async(CPUContext& ctx, bool write) {
++    uint32_t cb = ctx.gpr[7];
++    int32_t r = do_rw(ctx, ctx.gpr[3], ctx.gpr[4], ctx.gpr[5], ctx.gpr[6], write);
++    if (r != READY) { g_result[0] = r; ctx.gpr[3] = (uint32_t)r; return; }
++    finish_async(ctx, 0, cb, r);
++}
++
++void CARDReadAsync(CPUContext& ctx) { rw_async(ctx, false); }
++void CARDWriteAsync(CPUContext& ctx) { rw_async(ctx, true); }
++
++void CARDRead(CPUContext& ctx) {
++    ctx.gpr[3] = (uint32_t)do_rw(ctx, ctx.gpr[3], ctx.gpr[4], ctx.gpr[5], ctx.gpr[6], false);
++}
++
++void CARDWrite(CPUContext& ctx) {
++    ctx.gpr[3] = (uint32_t)do_rw(ctx, ctx.gpr[3], ctx.gpr[4], ctx.gpr[5], ctx.gpr[6], true);
++}
++
++void CARDDeleteAsync(CPUContext& ctx) {
++    int32_t c = ctx.gpr[3];
++    uint32_t cb = ctx.gpr[5];
++    int32_t r = do_delete(ctx, c, ctx.gpr[4]);
++    if (r != READY) { g_result[c & 1] = r; ctx.gpr[3] = (uint32_t)r; return; }
++    finish_async(ctx, c, cb, r);
++}
++
++void CARDDelete(CPUContext& ctx) {
++    ctx.gpr[3] = (uint32_t)do_delete(ctx, ctx.gpr[3], ctx.gpr[4]);
++}
++
++void CARDGetStatus(CPUContext& ctx) {
++    load();
++    int32_t c = ctx.gpr[3], no = ctx.gpr[4];
++    uint32_t st = ctx.gpr[5];
++    if (c != 0) { ctx.gpr[3] = (uint32_t)NOCARD; return; }
++    if (no < 0 || no >= (int32_t)MAX_FILES) { ctx.gpr[3] = (uint32_t)FATAL; return; }
++    if (!g_files[no].used) { ctx.gpr[3] = (uint32_t)NOFILE; return; }
++    const uint8_t* e = g_files[no].ent;
++    for (uint32_t i = 0; i < 0x6C; ++i) ctx.mmu.write8(st + i, 0);
++    for (int i = 0; i < 32; ++i) ctx.mmu.write8(st + i, e[8 + i]);
++    ctx.mmu.write32(st + 0x20, (uint32_t)g_files[no].data.size());
++    for (int i = 0; i < 4; ++i) ctx.mmu.write8(st + 0x24 + i, e[0x28 + i]);  // time
++    for (int i = 0; i < 6; ++i) ctx.mmu.write8(st + 0x28 + i, e[i]);         // game, maker
++    ctx.mmu.write8(st + 0x2E, e[7]);
++    for (int i = 0; i < 4; ++i) ctx.mmu.write8(st + 0x30 + i, e[0x2C + i]);
++    for (int i = 0; i < 4; ++i) ctx.mmu.write8(st + 0x34 + i, e[0x30 + i]);
++    for (int i = 0; i < 4; ++i) ctx.mmu.write8(st + 0x38 + i, e[0x3C + i]);
++    ctx.gpr[3] = READY;
++}
++
++void CARDSetStatusAsync(CPUContext& ctx) {
++    int32_t c = ctx.gpr[3];
++    uint32_t cb = ctx.gpr[6];
++    int32_t r = do_set_status(ctx, c, ctx.gpr[4], ctx.gpr[5]);
++    if (r != READY) { g_result[c & 1] = r; ctx.gpr[3] = (uint32_t)r; return; }
++    finish_async(ctx, c, cb, r);
++}
++
++void CARDSetStatus(CPUContext& ctx) {
++    ctx.gpr[3] = (uint32_t)do_set_status(ctx, ctx.gpr[3], ctx.gpr[4], ctx.gpr[5]);
++}
++
++// Raw 64-byte directory entry (used when copying saves).
++void CARDGetStatusEx(CPUContext& ctx) {
++    load();
++    int32_t c = ctx.gpr[3], no = ctx.gpr[4];
++    if (c != 0) { ctx.gpr[3] = (uint32_t)NOCARD; return; }
++    if (no < 0 || no >= (int32_t)MAX_FILES) { ctx.gpr[3] = (uint32_t)FATAL; return; }
++    if (!g_files[no].used) { ctx.gpr[3] = (uint32_t)NOFILE; return; }
++    for (uint32_t i = 0; i < ENT; ++i) ctx.mmu.write8(ctx.gpr[5] + i, g_files[no].ent[i]);
++    ctx.gpr[3] = READY;
++}
++
++void CARDSetStatusExAsync(CPUContext& ctx) {
++    load();
++    int32_t c = ctx.gpr[3], no = ctx.gpr[4];
++    uint32_t src = ctx.gpr[5], cb = ctx.gpr[6];
++    if (c != 0) { ctx.gpr[3] = (uint32_t)NOCARD; return; }
++    if (no < 0 || no >= (int32_t)MAX_FILES || !g_files[no].used) {
++        ctx.gpr[3] = (uint32_t)NOFILE;
++        return;
++    }
++    File& f = g_files[no];
++    for (uint32_t i = 6; i < 0x36; ++i) f.ent[i] = ctx.mmu.read8(src + i);  // not start block or size
++    for (uint32_t i = 0x3C; i < ENT; ++i) f.ent[i] = ctx.mmu.read8(src + i);
++    finish_async(ctx, c, cb, flush(f) ? READY : IOERR);
++}
++
++void CARDGetSerialNo(CPUContext& ctx) {
++    if (ctx.gpr[3] != 0) { ctx.gpr[3] = (uint32_t)NOCARD; return; }
++    ctx.mmu.write32(ctx.gpr[4], 0x504F5243);
++    ctx.mmu.write32(ctx.gpr[4] + 4, 0x41524441);
++    ctx.gpr[3] = READY;
++}
++
++void CARDGetAttributes(CPUContext& ctx) {
++    load();
++    int32_t c = ctx.gpr[3], no = ctx.gpr[4];
++    if (c != 0) { ctx.gpr[3] = (uint32_t)NOCARD; return; }
++    if (no < 0 || no >= (int32_t)MAX_FILES || !g_files[no].used) { ctx.gpr[3] = (uint32_t)NOFILE; return; }
++    ctx.mmu.write8(ctx.gpr[5], g_files[no].ent[0x34]);
++    ctx.gpr[3] = READY;
++}
++
++}  // extern "C"
+diff --git a/nWiiRuntime/src/hle/devices/es_device.cpp b/nWiiRuntime/src/hle/devices/es_device.cpp
+index ef77cec..dce00b7 100644
+--- a/nWiiRuntime/src/hle/devices/es_device.cpp
++++ b/nWiiRuntime/src/hle/devices/es_device.cpp
+@@ -1,3 +1,4 @@
++#include <cstdio>
+ #include "runtime/devices.h"
+ #include "runtime/ios_kernel.h"
+ #include "runtime/config.h"
+@@ -36,6 +37,18 @@ public:
+         std::cout << "[ES] Output vectors zeroed.\n";
+ 
+         
++        if (req.ioctl_cmd == 0x1D && req.arg_cnt_out >= 1) {  // GetDataDir: where saves go
++            const std::string& gid = nwii::runtime::Config::get().game_id;
++            uint32_t low = 0;
++            for (size_t i = 0; i < 4 && i < gid.size(); i++) low |= (uint32_t)(uint8_t)gid[i] << (24 - 8 * i);
++            char dir[30] = {};
++            std::snprintf(dir, sizeof dir, "/title/00010000/%08x/data", low);
++            uint32_t out = req.ioctlv_vecs[req.arg_cnt_in].addr;
++            if (out < 0x01800000 || (out >= 0x10000000 && out < 0x14000000)) out |= 0x80000000;
++            for (uint32_t j = 0; j < sizeof dir && j < req.ioctlv_vecs[req.arg_cnt_in].len; j++)
++                ctx.mmu.write8(out + j, dir[j]);
++            return IPC_OK;
++        }
+         if (req.ioctl_cmd == 0x20) { 
+             if (req.arg_cnt_out >= 1) {
+                 uint32_t view_addr = req.ioctlv_vecs[req.arg_cnt_in].addr;
+diff --git a/nWiiRuntime/src/hle/devices/fs_device.cpp b/nWiiRuntime/src/hle/devices/fs_device.cpp
+index 5fbd45e..91cf633 100644
+--- a/nWiiRuntime/src/hle/devices/fs_device.cpp
++++ b/nWiiRuntime/src/hle/devices/fs_device.cpp
+@@ -1,4 +1,8 @@
+ #include "runtime/devices.h"
++#include "runtime/config.h"
++#include <cstdio>
++#include <filesystem>
++#include <fstream>
+ #include <iostream>
+ #include <vector>
+ #include <string>
+@@ -43,114 +47,226 @@ static std::vector<uint8_t> make_setting_txt() {
+     return std::vector<uint8_t>(txt, txt + strlen(txt));
+ }
+ 
++// The Wii's internal storage, kept as ordinary files under "nand" next to the game.
++namespace fs = std::filesystem;
++
++static constexpr int32_t FS_EINVAL = -101, FS_EEXIST = -105, FS_ENOENT = -106;
++
++static fs::path host_path(const std::string& guest) {
++    fs::path out = "nand";
++    for (const auto& part : fs::path(guest).relative_path())
++        if (part != ".." && part != ".") out /= part;
++    return out;
++}
++
++static uint32_t virt(uint32_t a) {
++    return (a < 0x01800000 || (a >= 0x10000000 && a < 0x14000000)) ? a | 0x80000000 : a;
++}
++
++static std::string guest_string(CPUContext& ctx, uint32_t addr) {
++    std::string s;
++    for (uint32_t i = 0; i < 64; ++i) {
++        const char c = (char)ctx.mmu.read8(virt(addr) + i);
++        if (!c) break;
++        s += c;
++    }
++    return s;
++}
++
++static void seed(const char* guest, const std::vector<uint8_t>& data) {
++    std::error_code ec;
++    const fs::path p = host_path(guest);
++    fs::create_directories(p.parent_path(), ec);
++    if (!fs::exists(p, ec))
++        std::ofstream(p, std::ios::binary).write((const char*)data.data(), data.size());
++}
++
+ static void vnand_init() {
+-    if (g_vnand_init) return;
+-    g_vnand_init = true;
+-    g_vnand_files.push_back({"/shared2/sys/SYSCONF", make_sysconf()});
+-    g_vnand_files.push_back({"/title/00000001/00000002/data/setting.txt", make_setting_txt()});
+-    g_vnand_files.push_back({"/title/00000001/00000002/data/play_rec.dat", std::vector<uint8_t>(0x20, 0)});
+-    g_vnand_files.push_back({"/shared2/test2/dvderror.dat", std::vector<uint8_t>(4, 0)});
++    static bool done = false;
++    if (done) return;
++    done = true;
++    seed("/shared2/sys/SYSCONF", make_sysconf());
++    seed("/title/00000001/00000002/data/setting.txt", make_setting_txt());
++    seed("/title/00000001/00000002/data/play_rec.dat", std::vector<uint8_t>(0x80, 0));
++    seed("/shared2/test2/dvderror.dat", std::vector<uint8_t>(4, 0));
++    std::error_code ec;
++    fs::remove_all(host_path("/tmp"), ec);  // the console empties /tmp at every start
++    fs::create_directories(host_path("/tmp"), ec);
++    const std::string& gid = Config::get().game_id;
++    char home[64];
++    uint32_t low = 0;
++    for (size_t i = 0; i < 4 && i < gid.size(); ++i) low |= (uint32_t)(uint8_t)gid[i] << (24 - 8 * i);
++    std::snprintf(home, sizeof home, "/title/00010000/%08x/data", low);
++    fs::create_directories(host_path(home), ec);
+ }
+ 
+ static constexpr int VNAND_FD_BASE = 20;
+-static constexpr int VNAND_FD_MAX  = 8;
+-struct VNandHandle { int file_idx = -1; uint32_t pos = 0; bool open = false; };
++static constexpr int VNAND_FD_MAX = 16;
++struct VNandHandle { fs::path path; uint32_t pos = 0; bool open = false; };
+ static VNandHandle g_vnand_handles[VNAND_FD_MAX];
+ 
++static VNandHandle* handle(uint32_t fd) {
++    const int slot = (int)fd - VNAND_FD_BASE;
++    return slot >= 0 && slot < VNAND_FD_MAX && g_vnand_handles[slot].open ? &g_vnand_handles[slot] : nullptr;
++}
++
++static uint32_t size_of(const fs::path& p) {
++    std::error_code ec;
++    const auto n = fs::file_size(p, ec);
++    return ec ? 0 : (uint32_t)n;
++}
++
+ class FSDevice : public IDevice {
+ public:
+     const char* get_name() const override { return "/dev/fs"; }
+     bool matches_path(const std::string& path) const override {
+-
+         if (path == "/dev/fs") return true;
+-        if (path.find("/dev/") == 0) return false; 
++        if (path.find("/dev/") == 0) return false;
+         return path.find("/") == 0;
+     }
+-    
+-    int32_t open(CPUContext& ctx, const std::string& path, uint32_t mode) override {
++
++    int32_t open(CPUContext&, const std::string& path, uint32_t) override {
+         vnand_init();
+-        for (int i = 0; i < (int)g_vnand_files.size(); ++i) {
+-            if (g_vnand_files[i].path == path) {
+-                for (int s = 0; s < VNAND_FD_MAX; ++s) {
+-                    if (!g_vnand_handles[s].open) {
+-                        g_vnand_handles[s] = {i, 0, true};
+-                        return VNAND_FD_BASE + s;
+-                    }
+-                }
+-                return -106; 
++        if (path == "/dev/fs") return IPC_OK;
++        std::error_code ec;
++        const fs::path p = host_path(path);
++        if (!fs::is_regular_file(p, ec)) return FS_ENOENT;
++        for (int s = 0; s < VNAND_FD_MAX; ++s)
++            if (!g_vnand_handles[s].open) {
++                g_vnand_handles[s] = {p, 0, true};
++                return VNAND_FD_BASE + s;
+             }
+-        }
+-        if (path == "/dev/fs")
+-            return IPC_OK; 
+-        std::cout << "[FS] open: no such file " << path << std::endl;
+-        return IPC_ENOENT; 
++        return -109;  // too many open files
+     }
+-    
+-    int32_t close(CPUContext& ctx, uint32_t fd) override {
+-        int slot = fd - VNAND_FD_BASE;
+-        if (slot >= 0 && slot < VNAND_FD_MAX && g_vnand_handles[slot].open) {
+-            g_vnand_handles[slot].open = false;
+-            return IPC_OK;
+-        }
++
++    int32_t close(CPUContext&, uint32_t fd) override {
++        if (auto* h = handle(fd)) h->open = false;
+         return IPC_OK;
+     }
+-    
++
+     int32_t read(CPUContext& ctx, uint32_t fd, uint32_t buf, uint32_t len) override {
+-        int slot = fd - VNAND_FD_BASE;
+-        if (slot >= 0 && slot < VNAND_FD_MAX && g_vnand_handles[slot].open) {
+-            auto& h = g_vnand_handles[slot];
+-            auto& f = g_vnand_files[h.file_idx];
+-            uint32_t avail = f.data.size() - h.pos;
+-            uint32_t to_read = std::min(len, avail);
+-
+-            uint32_t virt_ptr = buf;
+-            if (virt_ptr < 0x01800000 || (virt_ptr >= 0x10000000 && virt_ptr < 0x14000000))
+-                virt_ptr |= 0x80000000;
+-                
+-            if (virt_ptr >= 0x80000000 && virt_ptr < 0x94000000 && to_read > 0) {
+-                for (uint32_t i = 0; i < to_read; ++i) {
+-                    ctx.mmu.write8(virt_ptr + i, f.data[h.pos + i]);
+-                }
+-            }
+-            h.pos += to_read;
+-            return to_read;
+-        }
+-        return 0; 
++        auto* h = handle(fd);
++        if (!h) return FS_EINVAL;
++        const uint32_t size = size_of(h->path);
++        const uint32_t n = h->pos < size ? std::min(len, size - h->pos) : 0;
++        std::vector<char> data(n);
++        std::ifstream in(h->path, std::ios::binary);
++        in.seekg(h->pos);
++        in.read(data.data(), n);
++        for (uint32_t i = 0; i < n; ++i) ctx.mmu.write8(virt(buf) + i, (uint8_t)data[i]);
++        h->pos += n;
++        return n;
+     }
+-    
++
+     int32_t write(CPUContext& ctx, uint32_t fd, uint32_t buf, uint32_t len) override {
+-        int slot = fd - VNAND_FD_BASE;
+-        if (slot >= 0 && slot < VNAND_FD_MAX && g_vnand_handles[slot].open) {
+-            auto& h = g_vnand_handles[slot];
+-            auto& f = g_vnand_files[h.file_idx];
+-            if (h.pos + len > f.data.size())
+-                f.data.resize(h.pos + len, 0);
+-
+-            uint32_t virt_ptr = buf;
+-            if (virt_ptr < 0x01800000 || (virt_ptr >= 0x10000000 && virt_ptr < 0x14000000))
+-                virt_ptr |= 0x80000000;
+-
+-            if (virt_ptr >= 0x80000000 && virt_ptr < 0x94000000 && len > 0) {
+-                for (uint32_t i = 0; i < len; ++i) {
+-                    f.data[h.pos + i] = ctx.mmu.read8(virt_ptr + i);
+-                }
+-            }
+-            h.pos += len;
+-            return len;
++        auto* h = handle(fd);
++        if (!h || len > 0x1000000) return FS_EINVAL;
++        std::vector<char> data(len);
++        for (uint32_t i = 0; i < len; ++i) data[i] = (char)ctx.mmu.read8(virt(buf) + i);
++        std::fstream out(h->path, std::ios::binary | std::ios::in | std::ios::out);
++        out.seekp(h->pos);
++        out.write(data.data(), len);
++        if (!out) return FS_EINVAL;
++        h->pos += len;
++        return len;
++    }
++
++    int32_t seek(CPUContext&, uint32_t fd, int32_t offset, int32_t whence) override {
++        auto* h = handle(fd);
++        if (!h) return FS_EINVAL;
++        const int64_t base = whence == 1 ? h->pos : whence == 2 ? size_of(h->path) : 0;
++        if (base + offset < 0) return FS_EINVAL;
++        h->pos = (uint32_t)(base + offset);
++        return h->pos;
++    }
++
++    int32_t ioctl(CPUContext& ctx, const IpcRequest& req) override {
++        vnand_init();
++        std::error_code ec;
++        const uint32_t in = virt(req.in_buf), out = virt(req.out_buf);
++        switch (req.ioctl_cmd) {
++        case 0x2: {  // GetStats
++            const uint32_t v[7] = {0x4000, 0x5000, 0x100, 0, 0x300, 0x1000, 0x100};
++            for (int i = 0; i < 7; ++i) ctx.mmu.write32(out + 4 * i, v[i]);
++            return IPC_OK;
++        }
++        case 0x3:    // CreateDir
++        case 0x9: {  // CreateFile: {u32 owner, u16 group, char path[64], ...}
++            const fs::path p = host_path(guest_string(ctx, req.in_buf + 6));
++            if (fs::exists(p, ec)) return FS_EEXIST;
++            if (!fs::is_directory(p.parent_path(), ec)) return FS_ENOENT;
++            if (req.ioctl_cmd == 0x3) fs::create_directory(p, ec);
++            else std::ofstream(p, std::ios::binary);
++            return ec ? FS_EINVAL : IPC_OK;
++        }
++        case 0x5:  // SetAttr
++            return IPC_OK;
++        case 0x6: {  // GetAttr
++            const std::string g = guest_string(ctx, req.in_buf);
++            if (!fs::exists(host_path(g), ec)) return FS_ENOENT;
++            for (uint32_t i = 0; i < 0x4A; ++i) ctx.mmu.write8(out + i, 0);
++            for (uint32_t i = 0; i < g.size() && i < 63; ++i) ctx.mmu.write8(out + 6 + i, g[i]);
++            for (uint32_t i = 0; i < 3; ++i) ctx.mmu.write8(out + 0x46 + i, 3);
++            return IPC_OK;
++        }
++        case 0x7:  // Delete
++            return fs::remove_all(host_path(guest_string(ctx, req.in_buf)), ec) ? IPC_OK : FS_ENOENT;
++        case 0x8: {  // Rename: {char from[64], to[64]}
++            const fs::path from = host_path(guest_string(ctx, req.in_buf));
++            const fs::path to = host_path(guest_string(ctx, req.in_buf + 64));
++            if (!fs::exists(from, ec)) return FS_ENOENT;
++            fs::remove_all(to, ec);
++            fs::rename(from, to, ec);
++            return ec ? FS_ENOENT : IPC_OK;
++        }
++        case 0xB: {  // GetFileStats
++            auto* h = handle(req.fd);
++            if (!h) return FS_EINVAL;
++            ctx.mmu.write32(out, size_of(h->path));
++            ctx.mmu.write32(out + 4, h->pos);
++            return IPC_OK;
++        }
++        default:
++            std::cout << "[FS] unknown ioctl " << req.ioctl_cmd << std::endl;
++            return IPC_OK;
+         }
+-        return 0;
+     }
+ 
+-    int32_t seek(CPUContext& ctx, uint32_t fd, int32_t offset, int32_t whence) override {
+-        int slot = fd - VNAND_FD_BASE;
+-        if (slot >= 0 && slot < VNAND_FD_MAX && g_vnand_handles[slot].open) {
+-            auto& h = g_vnand_handles[slot];
+-            auto& f = g_vnand_files[h.file_idx];
+-            if (whence == 0) h.pos = offset; 
+-            else if (whence == 1) h.pos += offset; 
+-            else if (whence == 2) h.pos = f.data.size() + offset; 
+-            return h.pos;
++    int32_t ioctlv(CPUContext& ctx, const IpcRequest& req) override {
++        vnand_init();
++        std::error_code ec;
++        const auto& v = req.ioctlv_vecs;
++        if (v.empty()) return FS_EINVAL;
++        const fs::path p = host_path(guest_string(ctx, v[0].addr));
++        if (req.ioctl_cmd == 0x4) {  // ReadDir: count only, or names and count
++            if (!fs::exists(p, ec)) return FS_ENOENT;
++            if (!fs::is_directory(p, ec)) return FS_EINVAL;
++            const bool names = req.arg_cnt_in >= 2 && v.size() >= 4;
++            const uint32_t max = names ? ctx.mmu.read32(virt(v[1].addr)) : 0;
++            uint32_t count = 0, at = 0;
++            for (const auto& e : fs::directory_iterator(p, ec)) {
++                const std::string n = e.path().filename().string();
++                if (names) {
++                    if (count >= max || at + n.size() + 1 > v[2].len) break;
++                    for (size_t i = 0; i <= n.size(); ++i) ctx.mmu.write8(virt(v[2].addr) + at++, n.c_str()[i]);
++                }
++                ++count;
++            }
++            ctx.mmu.write32(virt(v.back().addr), count);
++            return IPC_OK;
++        }
++        if (req.ioctl_cmd == 0xC && v.size() >= 3) {  // GetUsage: blocks and inodes
++            if (!fs::is_directory(p, ec)) return FS_ENOENT;
++            uint32_t blocks = 0, inodes = 1;
++            for (const auto& e : fs::recursive_directory_iterator(p, ec)) {
++                ++inodes;
++                if (e.is_regular_file(ec)) blocks += (size_of(e.path()) + 0x3FFF) / 0x4000;
++            }
++            ctx.mmu.write32(virt(v[1].addr), blocks);
++            ctx.mmu.write32(virt(v[2].addr), inodes);
++            return IPC_OK;
+         }
++        std::cout << "[FS] unknown ioctlv " << req.ioctl_cmd << std::endl;
+         return IPC_OK;
+     }
+ };
+@@ -159,4 +275,4 @@ std::unique_ptr<IDevice> create_fs_device() {
+     return std::make_unique<FSDevice>();
+ }
+ 
+-} 
++}
+diff --git a/nWiiRuntime/src/hle/gx.cpp b/nWiiRuntime/src/hle/gx.cpp
+index cc0ee6f..2744387 100644
+--- a/nWiiRuntime/src/hle/gx.cpp
++++ b/nWiiRuntime/src/hle/gx.cpp
+@@ -166,11 +166,24 @@ void ProcessGXFifo() {
+ 
+     
+ 
++    // por: a stale frame that builds a texture (EFB copy without the display
++    // bit) must keep its draws, or the texture comes out empty.
++    std::vector<bool> builds_texture(s_carry.size(), false);
++    {
++        bool has_copy = false;
++        for (int i = prev_frame_end; i >= 0; --i) {
++            const auto &c = s_carry[i];
++            if (c.type == nwii::runtime::gx::GXCommandType::BPRegister && c.reg == 0x52)
++                has_copy = !(c.val & 0x4000);
++            builds_texture[i] = has_copy;
++        }
++    }
++
+     std::vector<nwii::runtime::gx::GXCommand> frame;
+     frame.reserve(s_carry.size());
+     for (int i = 0; i <= last_frame_end; ++i) {
+         auto &c = s_carry[i];
+-        if (i <= prev_frame_end &&
++        if (i <= prev_frame_end && !builds_texture[i] &&
+             c.type == nwii::runtime::gx::GXCommandType::DrawPrimitive)
+             continue; 
+         frame.push_back(std::move(c));
+diff --git a/nWiiRuntime/src/hle/gx/renderer_gl.cpp b/nWiiRuntime/src/hle/gx/renderer_gl.cpp
+index 73de8b9..873e494 100644
+--- a/nWiiRuntime/src/hle/gx/renderer_gl.cpp
++++ b/nWiiRuntime/src/hle/gx/renderer_gl.cpp
+@@ -8,6 +8,8 @@
+ #include <cstdlib>
+ #include <cstring>
+ #include <glad/glad.h>
++#include <cmath>
++#include <algorithm>
+ #include <string>
+ #include <unordered_map>
+ #include <vector>
+@@ -244,6 +246,30 @@ static void ApplyBlend() {
+ // that is what took out foliage and text on the first attempt.
+ //
+ // NWII_NOCULL=1 disables culling entirely.
++// por: GX viewport (XF 0x101A..0x101F) and scissor (BP 0x20/0x21/0x59) into
++// the 640x480 bottom-up EFB. Without these, anything drawn through a smaller
++// or offset viewport (the 3D map, portraits) lands in the wrong place.
++static void ApplyViewportScissor() {
++  float v[6];
++  std::memcpy(v, &g_state.xf[0x1A], sizeof(v));
++  const uint32_t off = g_state.bp[0x59];
++  int offx = (int)((off & 0x3FF) << 1), offy = (int)(((off >> 10) & 0x3FF) << 1);
++  if (!off) offx = offy = 342;
++  const float wd = std::fabs(v[0]) * 2.0f, ht = std::fabs(v[1]) * 2.0f;
++  if (wd >= 1.0f && ht >= 1.0f && wd <= 2048.0f && ht <= 2048.0f) {
++    const float left = v[3] - offx - wd / 2.0f, top = v[4] - offy - ht / 2.0f;
++    glViewport((int)std::lround(left), (int)std::lround(480.0f - top - ht),
++               (int)std::lround(wd), (int)std::lround(ht));
++  }
++  const uint32_t tl = g_state.bp[0x20], br = g_state.bp[0x21];
++  if (br) {
++    const int x0 = (int)((tl >> 12) & 0x7FF) - offx, y0 = (int)(tl & 0x7FF) - offy;
++    const int x1 = (int)((br >> 12) & 0x7FF) - offx, y1 = (int)(br & 0x7FF) - offy;
++    glEnable(GL_SCISSOR_TEST);
++    glScissor(x0, 480 - (y1 + 1), std::max(0, x1 - x0 + 1), std::max(0, y1 - y0 + 1));
++  }
++}
++
+ static void ApplyCullMode() {
+   static const bool no_cull = std::getenv("NWII_NOCULL") != nullptr;
+   const uint8_t m = g_state.cullMode;
+@@ -518,6 +544,7 @@ static void SetupDrawState(const GXCommand &cmd) {
+   ApplyZMode();
+   ApplyBlend();
+   ApplyCullMode();
++  ApplyViewportScissor();
+ 
+   for (int i = 0; i < 8; ++i) {
+     if (g_state.texStages[i].base_addr != 0 && s_active_shader.uTex[i] >= 0) {
+@@ -679,6 +706,7 @@ public:
+ 
+   void Render(const std::vector<GXCommand> &commands) override {
+ 
++    glDisable(GL_SCISSOR_TEST);
+     glDepthMask(GL_TRUE);
+     glClear(GL_DEPTH_BUFFER_BIT);
+     s_compiles_this_frame = 0; // reset the per-frame shader compile budget
+@@ -740,11 +768,34 @@ public:
+                 nwii::runtime::hle::TextureCache::get().find_efb_texture(dest);
+             if (!tex)
+               glGenTextures(1, &tex);
++            // por: the EFB FBO is bottom-up, guest textures are top-down.
++            // Blit the rectangle into the texture and flip it on the way.
++            GLint prev_read = 0, prev_draw = 0;
++            glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prev_read);
++            glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &prev_draw);
++            const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
++            static GLuint copy_fbo = 0;
++            if (!copy_fbo)
++              glGenFramebuffers(1, &copy_fbo);
+             glBindTexture(GL_TEXTURE_2D, tex);
+-            glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, g_state.efbSrcX,
+-                             g_state.efbSrcY, w, h, 0);
++            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA,
++                         GL_UNSIGNED_BYTE, nullptr);
+             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, copy_fbo);
++            glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
++                                   GL_TEXTURE_2D, tex, 0);
++            glBindFramebuffer(GL_READ_FRAMEBUFFER, prev_draw);
++            glDisable(GL_SCISSOR_TEST);
++            const int top = 480 - (int)g_state.efbSrcY;
++            glBlitFramebuffer(g_state.efbSrcX, top - (int)h, g_state.efbSrcX + w,
++                              top, 0, h, w, 0, GL_COLOR_BUFFER_BIT, GL_NEAREST);
++            if (scissor)
++              glEnable(GL_SCISSOR_TEST);
++            glBindFramebuffer(GL_READ_FRAMEBUFFER, prev_read);
++            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, prev_draw);
+             nwii::runtime::hle::TextureCache::get().register_efb_texture(dest,
+                                                                          tex);
+             if (cmd.val & 0x800) {
+@@ -752,6 +803,8 @@ public:
+               ::GX_GetClearColor(cc);
+               glClearColor(cc[0] / 255.f, cc[1] / 255.f, cc[2] / 255.f,
+                            cc[3] / 255.f);
++              glDisable(GL_SCISSOR_TEST);
++              glDepthMask(GL_TRUE);
+               glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+               g_state.pe_clear_pending = false;
+             }
+@@ -777,6 +830,7 @@ public:
+       FlushBatch();
+       s_batch_open = false;
+     }
++    glDisable(GL_SCISSOR_TEST);
+   }
+ 
+   void Present() override {}
+diff --git a/nWiiRuntime/src/hle/interpreter.cpp b/nWiiRuntime/src/hle/interpreter.cpp
+index 36f3c1b..94c9210 100644
+--- a/nWiiRuntime/src/hle/interpreter.cpp
++++ b/nWiiRuntime/src/hle/interpreter.cpp
+@@ -181,6 +181,7 @@ bool interpret_one(CPUContext& ctx) {
+             uint32_t ee_was = ctx.msr & 0x8000;
+             ctx.msr = ctx.srr1;
+             ctx.pc = ctx.srr0;
++            ctx.resume_fp();
+             ctx.dispatch_saved_ctx = 0; 
+             if (!ee_was && (ctx.msr & 0x8000)) {
+                 if (process_pending_callbacks(ctx)) return true;
+@@ -482,6 +483,7 @@ bool interpret_one(CPUContext& ctx) {
+                       << std::hex << pc << std::dec << " (nop)\n";
+             break;
+         }
++        ctx.ps1[rD] = ctx.fpr[rD];  // single results fill both lanes
+         break;
+     }
+     case 63: { 
+@@ -516,7 +518,7 @@ bool interpret_one(CPUContext& ctx) {
+             ctx.cr[crf].so = un;
+             break;
+         }
+-        case 12: ctx.fpr[rD] = (float)b; break;                        
++        case 12: ctx.fpr[rD] = ctx.ps1[rD] = (float)b; break;                        
+         case 14: { 
+             uint64_t bits = (uint32_t)(int32_t)std::nearbyint(b);
+             std::memcpy(&ctx.fpr[rD], &bits, 8);
+diff --git a/nWiiRuntime/src/hle/ios.cpp b/nWiiRuntime/src/hle/ios.cpp
+index 7291c84..fbd1cf1 100644
+--- a/nWiiRuntime/src/hle/ios.cpp
++++ b/nWiiRuntime/src/hle/ios.cpp
+@@ -608,6 +608,11 @@ extern "C" int32_t handle_ios_ipc(CPUContext& ctx, uint32_t request_addr) {
+   std::cout << "[HW IPC] cmd=" << cmd << " virt=0x" << std::hex << virt_addr
+             << " -> result=" << (int32_t)result << std::dec << std::endl;
+ 
++  // Reply header, as IOS writes it: the game's reply handler picks what to fix up
++  // by the original command at +8. Left alone that word is the file handle, and a
++  // handle of 7 reads as "vectored request", walking off through memory.
++  nwii::runtime::g_mmu->write32(virt_addr + 8, cmd);
++  nwii::runtime::g_mmu->write32(virt_addr, 8);
+   if (result != -0x70000001) { 
+       nwii::runtime::g_mmu->write32(virt_addr + 4, (uint32_t)(int32_t)result);
+   }
+@@ -762,14 +767,16 @@ static bool hle_load_context_from_guest(CPUContext &ctx) {
+   ctx.lr = ctx.mmu.read32(c + 0x84);
+   ctx.ctr = ctx.mmu.read32(c + 0x88);
+   ctx.xer = ctx.mmu.read32(c + 0x8C);
+-  for (int i = 0; i < 32; i++) {
++  // por: FPRs the per-context swap holds are newer than the guest copy.
++  const bool fp_held = ctx.fp_saved.count(c) != 0;
++  for (int i = 0; i < 32 && !fp_held; i++) {
+     uint64_t d = ctx.mmu.read64(c + 0x90 + i * 8);
+     std::memcpy(&ctx.fpr[i], &d, 8);
+   }
+   ctx.fpscr = ctx.mmu.read32(c + 0x194);
+   for (int i = 0; i < 8; i++)
+     ctx.gqr[i] = ctx.mmu.read32(c + 0x1A4 + i * 4);
+-  for (int i = 0; i < 32; i++) {
++  for (int i = 0; i < 32 && !fp_held; i++) {
+     uint64_t d = ctx.mmu.read64(c + 0x1C8 + i * 8);
+     std::memcpy(&ctx.ps1[i], &d, 8);
+   }
+@@ -779,16 +786,29 @@ static bool hle_load_context_from_guest(CPUContext &ctx) {
+   
+ 
+   
++  ctx.resume_fp();
+   ctx.mmu.write16(c + 0x1A2, ctx.mmu.read16(c + 0x1A2) & ~0x0002);
+   return true;
+ }
+ 
+ int g_trace_after_dec = 0;
+ 
+-bool process_pending_callbacks(CPUContext &ctx) {
++// por: state shared by the full check here and the quick one after it.
++static bool por_dec_due = false, por_vi_armed = false;
++static uint32_t por_clock_skip = 0;
++static const bool por_full_check = std::getenv("POR_FULLCHECK") || std::getenv("NWII_SAMPLE") ||
++                                   std::getenv("NWII_LOOPTRACE");
++#ifdef _MSC_VER
++__declspec(noinline)
++#else
++__attribute__((noinline))
++#endif
++static bool por_pending_full(CPUContext &ctx) {
++  bool &dec_due = por_dec_due;
+ 
+   
+-  if (std::getenv("NWII_SAMPLE")) {
++  static const bool sample_env = std::getenv("NWII_SAMPLE") != nullptr;
++  if (sample_env) {
+       static uint32_t last_ee = 0, edges = 0;
+       uint32_t ee = ctx.msr & 0x8000;
+       if (ee && !last_ee && edges < 8)
+@@ -866,7 +886,16 @@ bool process_pending_callbacks(CPUContext &ctx) {
+     ctx.ext_resched_pending = false;
+     if (ctx.dispatch_saved_ctx) {
+       uint32_t current_thread = ctx.mmu.read32(0x800000E4);
+-      if (current_thread != 0 && current_thread != ctx.dispatch_saved_ctx) {
++      // por: the current context need not be the current thread's (the card
++      // library runs on its own). Unless the callback switched threads, go
++      // back to the context we saved; the thread's own one is stale.
++      const bool same_thread = ctx.hle_cb_ctx == ctx.dispatch_saved_ctx &&
++                               current_thread == ctx.hle_cb_thread;
++      if (same_thread && current_thread != ctx.dispatch_saved_ctx)
++        std::cout << "[HLE Callback] kept context 0x" << std::hex << ctx.dispatch_saved_ctx
++                  << " over thread 0x" << current_thread << std::dec << std::endl;
++      ctx.hle_cb_ctx = 0;
++      if (!same_thread && current_thread != 0 && current_thread != ctx.dispatch_saved_ctx) {
+         ctx.mmu.write32(0x800000D4, current_thread);
+       } else {
+         ctx.mmu.write32(0x800000D4, ctx.dispatch_saved_ctx);
+@@ -890,7 +919,7 @@ bool process_pending_callbacks(CPUContext &ctx) {
+     }
+   }
+ 
+-  if ((ctx.inst_count % 20000000) == 0) {
++  if (ctx.inst_count && (ctx.inst_count % 20000000) == 0) {
+       std::cout << "[Heartbeat] PC: 0x" << std::hex << ctx.pc << " LR: 0x" << ctx.lr
+                 << " intmr=0x" << nwii::runtime::hw::pi_intmr.load()
+                 << " intsr=0x" << nwii::runtime::hw::pi_intsr.load()
+@@ -1034,7 +1063,7 @@ bool process_pending_callbacks(CPUContext &ctx) {
+   
+   
+   {
+-      static bool vi_registered = false;
++      bool &vi_registered = por_vi_armed;
+       if (!vi_registered) {
+           vi_registered = true;
+ 
+@@ -1053,12 +1082,20 @@ bool process_pending_callbacks(CPUContext &ctx) {
+                   }
+               });
+       }
+-      nwii::runtime::EventScheduler::get().advance(ctx, ctx.read_timebase());
++      // por: reading the host clock on every dispatch cost a third of the game
++      // thread. Every 64th is still microseconds apart; idle passes sleep, so
++      // they check each time.
++      uint32_t &clock_skip = por_clock_skip;
++      if (ctx.pc == 0 || (++clock_skip & 63) == 0) {
++          nwii::runtime::EventScheduler::get().advance(ctx, ctx.read_timebase());
++          if (ctx.dec_expired()) dec_due = true;
++      }
+   }
+ 
+   
+-  if (ctx.dec_expired() && (ctx.msr & 0x8000) && !ctx.in_callback) {
+-      ctx.dec_irq_pending = false; 
++  // dec_due stays set until interrupts are on; the game may re-arm DEC meanwhile.
++  if (dec_due && (ctx.msr & 0x8000) && !ctx.in_callback && !(dec_due = false) &&
++      ctx.dec_expired()) {
+       if (std::getenv("NWII_SAMPLE")) {
+           static uint32_t df = 0;
+           if (df++ < 12)
+@@ -1144,7 +1181,10 @@ bool process_pending_callbacks(CPUContext &ctx) {
+       uint32_t dec_handler = ctx.mmu.read32(0x80003000 + 8 * 4);
+       uint32_t current_ctx = ctx.mmu.read32(0x800000D4);
+       if (dec_handler != 0 && dec_handler != 0xFFFFFFFF && current_ctx != 0) {
++          // Only now is the tick taken; until here a skipped delivery retries.
++          ctx.dec_irq_pending = false;
+           hle_save_context_to_guest(ctx, current_ctx);
++          ctx.park_fp(current_ctx);
+           ctx.dispatch_saved_ctx = current_ctx;
+           ctx.srr0 = ctx.pc;
+           ctx.srr1 = ctx.msr;
+@@ -1251,6 +1291,7 @@ bool process_pending_callbacks(CPUContext &ctx) {
+               
+               if (current_ctx != 0) {
+                   hle_save_context_to_guest(ctx, current_ctx);
++                  ctx.park_fp(current_ctx);
+               }
+ 
+               
+@@ -1341,6 +1382,7 @@ bool process_pending_callbacks(CPUContext &ctx) {
+                           
+                           nwii::runtime::hw::pi_intsr &= ~bit_to_clear;
+                           hle_save_context_to_guest(ctx, current_ctx);
++                          ctx.park_fp(current_ctx);
+                           ctx.dispatch_saved_ctx = current_ctx;
+                           ctx.srr0 = ctx.pc;
+                           ctx.srr1 = ctx.msr;
+@@ -1426,7 +1468,10 @@ bool process_pending_callbacks(CPUContext &ctx) {
+   if (current_ctx != 0) {
+ 
+     hle_save_context_to_guest(ctx, current_ctx);
++    ctx.park_fp(current_ctx);
+     ctx.dispatch_saved_ctx = current_ctx;
++    ctx.hle_cb_ctx = current_ctx;
++    ctx.hle_cb_thread = ctx.mmu.read32(0x800000E4);
+ 
+     ctx.srr0 = ctx.pc;
+     ctx.srr1 = ctx.msr;
+@@ -1473,4 +1518,27 @@ bool process_pending_callbacks(CPUContext &ctx) {
+   longjmp(ctx.exception_jmp_buf, 1);
+ }
+ 
++// por: this runs at every branch back in the game's code and almost always has
++// nothing to do, so answer that case without the full function's setup.
++// POR_FULLCHECK=1 turns this off.
++namespace hw { extern int g_di_interrupt_delay; }
++bool process_pending_callbacks(CPUContext &ctx) {
++  if (!por_full_check && por_vi_armed && ctx.pc != 0 && ctx.pc != 0xFFFFFFFC &&
++      g_ipc_interrupt_delay == 0 && nwii::runtime::hw::g_di_interrupt_delay == 0 &&
++      !ctx.vblank_pending.load(std::memory_order_relaxed)) {
++    // A queued callback goes out at once, as before.
++    if ((ctx.msr & 0x8000) && ctx.pending_cb_count.load(std::memory_order_relaxed))
++      return por_pending_full(ctx);
++    if (ctx.in_callback)
++      return false;
++    const bool enabled = (ctx.msr & 0x8000) != 0;
++    if (((por_clock_skip + 1) & 63) != 0 && !(por_dec_due && enabled) &&
++        !(enabled && (nwii::runtime::hw::pi_intsr & nwii::runtime::hw::pi_intmr))) {
++      ++por_clock_skip;
++      return false;
++    }
++  }
++  return por_pending_full(ctx);
++}
++
+ } 
+diff --git a/nWiiRuntime/src/hle/ios_kernel.cpp b/nWiiRuntime/src/hle/ios_kernel.cpp
+index ab6f32f..a7f00dc 100644
+--- a/nWiiRuntime/src/hle/ios_kernel.cpp
++++ b/nWiiRuntime/src/hle/ios_kernel.cpp
+@@ -85,7 +85,9 @@ int32_t IOSKernel::seek(CPUContext& ctx, uint32_t fd, int32_t offset, int32_t wh
+ int32_t IOSKernel::ioctl(CPUContext& ctx, const IpcRequest& req) {
+     FdEntry* e = get_entry(req.fd);
+     if (!e) return IPC_EINVAL;
+-    return e->device->ioctl(ctx, req);
++    IpcRequest inner = req;
++    inner.fd = e->internal_fd;  // devices know their own handle numbers
++    return e->device->ioctl(ctx, inner);
+ }
+ 
+ int32_t IOSKernel::ioctlv(CPUContext& ctx, const IpcRequest& req) {
+diff --git a/nWiiRuntime/src/hw/ax_mixer.h b/nWiiRuntime/src/hw/ax_mixer.h
+new file mode 100644
+index 0000000..6907521
+--- /dev/null
++++ b/nWiiRuntime/src/hw/ax_mixer.h
+@@ -0,0 +1,311 @@
++// Wii AX mixing for the sound program Radiant Dawn loads (fingerprint 347112ba, at
++// main.dol file offset 0x391660). The GameCube one has other commands, voice records
++// and frame length. Format as documented by Dolphin's AXWii high-level emulation.
++#pragma once
++#include <algorithm>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++
++namespace nwii::runtime::ax {
++
++struct Mem {
++    uint8_t* ram;   // MEM1, physical 0
++    uint32_t ram_size;
++    uint8_t* ram2;  // MEM2, physical 0x10000000
++    uint32_t ram2_size;
++
++    uint8_t* at(uint32_t a, uint32_t n) const {
++        a &= 0x1FFFFFFF;
++        if (a >= 0x10000000) return a - 0x10000000 + n <= ram2_size ? ram2 + (a - 0x10000000) : nullptr;
++        return a + n <= ram_size ? ram + a : nullptr;
++    }
++    uint8_t r8(uint32_t a) const { const uint8_t* p = at(a, 1); return p ? *p : 0; }
++    uint16_t r16(uint32_t a) const { const uint8_t* p = at(a, 2); return p ? (uint16_t)(p[0] << 8 | p[1]) : 0; }
++    uint32_t r32(uint32_t a) const { return (uint32_t)r16(a) << 16 | r16(a + 2); }
++    void w16(uint32_t a, uint16_t v) { if (uint8_t* p = at(a, 2)) { p[0] = v >> 8; p[1] = v & 0xFF; } }
++    void w32(uint32_t a, uint32_t v) { w16(a, v >> 16); w16(a + 2, v & 0xFFFF); }
++};
++
++// Voice record word offsets.
++enum {
++    PB_NEXT = 0, PB_SRC_TYPE = 4, PB_MIXCTL = 6, PB_RUNNING = 8, PB_STREAM = 9, PB_MIXER = 10,
++    PB_DPOP = 41, PB_VOL = 53, PB_VOL_DELTA = 54, PB_LOOPING = 55, PB_FORMAT = 56,
++    PB_LOOP_ADDR = 57, PB_END_ADDR = 59, PB_CUR_ADDR = 61, PB_COEFS = 63, PB_GAIN = 79,
++    PB_PRED = 80, PB_YN1 = 81, PB_YN2 = 82, PB_RATIO = 83, PB_FRAC = 85, PB_LAST = 86,
++    PB_LOOP_PRED = 90, PB_LOOP_YN1 = 91, PB_LOOP_YN2 = 92,
++    PB_LPF_ON = 93, PB_LPF_YN1 = 94, PB_LPF_A0 = 95, PB_LPF_B0 = 96,
++    PB_BQ_ON = 97, PB_BQ_XN1 = 98, PB_BQ_XN2 = 99, PB_BQ_YN1 = 100, PB_BQ_YN2 = 101,
++    PB_BQ_B0 = 102, PB_BQ_B1 = 103, PB_BQ_B2 = 104, PB_BQ_A1 = 105, PB_BQ_A2 = 106, PB_WORDS = 107
++};
++
++constexpr int MS = 32, SAMPLES = 3 * MS, BUSES = 12;  // L R S, then aux A, B, C
++
++inline int16_t clamp16(int64_t v) { return (int16_t)std::clamp<int64_t>(v, -32768, 32767); }
++
++struct Mixer {
++    Mem m{};
++    int32_t bus[BUSES][SAMPLES] = {};
++    uint32_t pb_head = 0;
++    uint32_t st_lists = 0, st_bad = 0, st_voices = 0;  // diagnostics
++    int st_peak = 0, st_dumps = 0;
++    uint16_t last_aux[3] = {0x8000, 0x8000, 0x8000};
++    uint16_t last_main = 0x8000;
++
++    static uint32_t be32w(const uint16_t* pb, int i) { return (uint32_t)pb[i] << 16 | pb[i + 1]; }
++
++    int16_t next_sample(uint16_t* pb) {
++        if (pb[PB_RUNNING] != 1) return 0;
++        const uint16_t fmt = pb[PB_FORMAT];
++        uint32_t cur = be32w(pb, PB_CUR_ADDR);
++        const uint32_t end = be32w(pb, PB_END_ADDR);
++        const int16_t yn1 = (int16_t)pb[PB_YN1], yn2 = (int16_t)pb[PB_YN2];
++        int16_t out;
++        if (fmt == 0) {  // 4-bit ADPCM, nibble addresses, 2 header nibbles per 16
++            if ((cur & 15) < 2) {
++                pb[PB_PRED] = m.r8((cur & ~15u) >> 1) & 0x7F;
++                cur = (cur & ~15u) + 2;
++            }
++            const uint8_t byte = m.r8(cur >> 1);
++            int nib = (cur & 1) ? (byte & 0xF) : (byte >> 4);
++            if (nib >= 8) nib -= 16;
++            const int c = (pb[PB_PRED] >> 4) & 7;
++            const int k1 = (int16_t)pb[PB_COEFS + 2 * c], k2 = (int16_t)pb[PB_COEFS + 2 * c + 1];
++            const int scale = 1 << (pb[PB_PRED] & 0xF);
++            out = clamp16((int64_t)scale * nib + ((0x400 + (int64_t)k1 * yn1 + (int64_t)k2 * yn2) >> 11));
++        } else {  // PCM8 (byte addresses) or PCM16 (sample addresses)
++            const int raw = (fmt & 3) == 1 ? (int8_t)m.r8(cur) : (int16_t)m.r16(cur * 2);
++            const int gs = (fmt >> 4) & 3;
++            const int shift = gs == 0 ? 11 : gs == 1 ? 0 : 16;
++            const int c = (pb[PB_PRED] >> 4) & 7;
++            out = clamp16((((int64_t)(int16_t)pb[PB_GAIN] * raw) >> shift) +
++                          (((int64_t)(int16_t)pb[PB_COEFS + 2 * c] * yn1) >> shift) +
++                          (((int64_t)(int16_t)pb[PB_COEFS + 2 * c + 1] * yn2) >> shift));
++        }
++        pb[PB_YN2] = (uint16_t)yn1;
++        pb[PB_YN1] = (uint16_t)out;
++        if (cur == end) {  // end address is inclusive
++            if (pb[PB_LOOPING]) {
++                cur = be32w(pb, PB_LOOP_ADDR);
++                pb[PB_PRED] = pb[PB_LOOP_PRED];
++                if (pb[PB_STREAM] != 1) {
++                    pb[PB_YN1] = pb[PB_LOOP_YN1];
++                    pb[PB_YN2] = pb[PB_LOOP_YN2];
++                }
++            } else {
++                // As on the console, a finished voice stops AND its position moves to
++                // the loop address (the game's silent buffer). The game looks for it
++                // there before it releases the voice.
++                pb[PB_RUNNING] = 0;
++                cur = be32w(pb, PB_LOOP_ADDR);
++            }
++        } else {
++            ++cur;
++        }
++        pb[PB_CUR_ADDR] = cur >> 16;
++        pb[PB_CUR_ADDR + 1] = cur & 0xFFFF;
++        return out;
++    }
++
++    void voice(uint16_t* pb, int ms) {
++        if (pb[PB_RUNNING] != 1) return;
++        const int at = ms * MS;
++        int16_t buf[MS];
++        int16_t h[4];
++        for (int i = 0; i < 4; ++i) h[i] = (int16_t)pb[PB_LAST + i];
++        const uint32_t ratio = be32w(pb, PB_RATIO);
++        uint32_t pos = pb[PB_FRAC];
++        for (int i = 0; i < MS; ++i) {
++            if (pb[PB_SRC_TYPE] == 2) {
++                h[0] = h[1]; h[1] = h[2]; h[2] = h[3]; h[3] = next_sample(pb);
++                buf[i] = h[3];
++                continue;
++            }
++            pos += std::min<uint32_t>(ratio, 0x40000);
++            while (pos >= 0x10000) {
++                h[0] = h[1]; h[1] = h[2]; h[2] = h[3]; h[3] = next_sample(pb);
++                pos -= 0x10000;
++            }
++            buf[i] = (int16_t)(((int64_t)h[2] * (0x10000 - pos) + (int64_t)h[3] * pos) >> 16);
++        }
++        for (int i = 0; i < 4; ++i) pb[PB_LAST + i] = (uint16_t)h[i];
++        pb[PB_FRAC] = pos & 0xFFFF;
++
++        uint16_t env = pb[PB_VOL];  // unsigned on Wii
++        for (int i = 0; i < MS; ++i) {
++            buf[i] = clamp16(((int64_t)buf[i] * env) >> 15);
++            env += pb[PB_VOL_DELTA];
++        }
++        pb[PB_VOL] = env;
++
++        if (pb[PB_LPF_ON]) {
++            int16_t y = (int16_t)pb[PB_LPF_YN1];
++            for (int i = 0; i < MS; ++i)
++                y = buf[i] = clamp16(((int64_t)pb[PB_LPF_A0] * buf[i] + (int64_t)(int16_t)pb[PB_LPF_B0] * y) >> 15);
++            pb[PB_LPF_YN1] = (uint16_t)y;
++        }
++
++        if (pb[PB_BQ_ON]) {
++            auto sw = [&](int w) { return (int64_t)(int16_t)pb[w]; };
++            for (int i = 0; i < MS; ++i) {
++                const int16_t x = buf[i];
++                int64_t t = sw(PB_BQ_B0) * x + sw(PB_BQ_B1) * sw(PB_BQ_XN1) + sw(PB_BQ_B2) * sw(PB_BQ_XN2) +
++                            sw(PB_BQ_A1) * sw(PB_BQ_YN1) + sw(PB_BQ_A2) * sw(PB_BQ_YN2);
++                t *= 4;
++                t += (t & 0x10000) ? 0x8000 : 0x7FFF;
++                const int16_t y = clamp16(t >> 16);
++                pb[PB_BQ_XN2] = pb[PB_BQ_XN1];
++                pb[PB_BQ_YN2] = pb[PB_BQ_YN1];
++                pb[PB_BQ_XN1] = (uint16_t)x;
++                pb[PB_BQ_YN1] = (uint16_t)y;
++                buf[i] = y;
++            }
++        }
++
++        // Each destination: mixer-control bits that enable it, the bit that ramps it,
++        // its volume pair (L R per aux A, B, C, then the four surrounds) and its de-pop word.
++        static const struct { uint32_t on, ramp; int bus, vol, dpop; } to[BUSES] = {
++            {0x5, 0x4, 0, 0, 0},                 {0x6, 0x4, 1, 1, 4},
++            {0x18, 0x10, 2, 8, 8},               {0x50000, 0x40000, 3, 2, 1},
++            {0x60000, 0x40000, 4, 3, 5},         {0x180000, 0x100000, 5, 9, 9},
++            {0xA00000, 0x800000, 6, 4, 2},       {0xC00000, 0x800000, 7, 5, 6},
++            {0x3000000, 0x2000000, 8, 10, 10},   {0x14000000, 0x10000000, 9, 6, 3},
++            {0x18000000, 0x10000000, 10, 7, 7},  {0x60000000, 0x40000000, 11, 11, 11},
++        };
++        const uint32_t ctl = be32w(pb, PB_MIXCTL);
++        for (const auto& d : to) {
++            if (!(ctl & d.on)) continue;
++            uint16_t vol = pb[PB_MIXER + 2 * d.vol];
++            const uint16_t delta = (ctl & d.ramp) ? pb[PB_MIXER + 2 * d.vol + 1] : 0;
++            int16_t s = 0;
++            for (int i = 0; i < MS; ++i) {
++                s = clamp16(((int64_t)buf[i] * vol) >> 15);
++                bus[d.bus][at + i] += s;
++                vol += delta;
++            }
++            pb[PB_MIXER + 2 * d.vol] = vol;
++            pb[PB_DPOP + d.dpop] = (uint16_t)s;
++        }
++    }
++
++    void process_voices() {
++        uint32_t addr = pb_head;
++        for (int n = 0; addr && n < 256; ++n) {
++            uint16_t pb[PB_WORDS], before[PB_WORDS];
++            for (int i = 0; i < PB_WORDS; ++i) pb[i] = m.r16(addr + 2 * i);
++            std::memcpy(before, pb, sizeof(pb));
++            if (pb[PB_RUNNING] == 1) ++st_voices;
++            for (int ms = 0; ms < 3; ++ms) voice(pb, ms);
++            for (int i = 2; i < PB_WORDS; ++i)
++                if (pb[i] != before[i]) m.w16(addr + 2 * i, pb[i]);
++            addr = be32w(pb, PB_NEXT);
++        }
++    }
++
++    void store(uint32_t a, int b) {
++        for (int i = 0; i < SAMPLES; ++i) m.w32(a + 4 * i, (uint32_t)bus[b][i]);
++    }
++    void add(int b, uint32_t a, int32_t sign = 1) {
++        for (int i = 0; i < SAMPLES; ++i) bus[b][i] += sign * (int32_t)m.r32(a + 4 * i);
++    }
++    // Volume moves linearly from last frame's to this one's.
++    void add_scaled(int b, uint32_t a, uint16_t from, uint16_t to) {
++        for (int i = 0; i < SAMPLES; ++i) {
++            const int64_t vol = from + ((int)to - (int)from) * (i + 1) / SAMPLES;
++            bus[b][i] += (int32_t)(((int64_t)(int32_t)m.r32(a + 4 * i) * vol) >> 15);
++        }
++    }
++
++    void run(uint32_t list, uint32_t words = 0) {
++        ++st_lists;
++        uint32_t p = list;
++        auto w = [&] { const uint16_t v = m.r16(p); p += 2; return v; };
++        auto addr = [&] { const uint32_t hi = w(); return (hi << 16) | w(); };
++        for (int guard = 0; guard < 256; ++guard) {
++            const uint16_t cmd = w();
++            switch (cmd) {
++            case 0x00: {  // start of frame: each bus ramps from a value by a step
++                const uint32_t a = addr();
++                for (int b = 0; b < BUSES; ++b) {
++                    const int32_t v = (int32_t)m.r32(a + 6 * b);
++                    const int16_t d = (int16_t)m.r16(a + 6 * b + 4);
++                    for (int i = 0; i < SAMPLES; ++i) bus[b][i] = v ? v + i * d : 0;
++                }
++                break;
++            }
++            case 0x01: case 0x02: {
++                const uint32_t a = addr();
++                add(0, a, cmd == 0x02 ? -1 : 1);
++                add(1, a, cmd == 0x02 ? -1 : 1);
++                break;
++            }
++            case 0x03: {
++                const uint32_t a = addr();
++                add(0, a);
++                add(1, a + 4 * SAMPLES, -1);
++                break;
++            }
++            case 0x04: pb_head = addr(); process_voices(); break;
++            case 0x05: case 0x06: case 0x07: {  // aux out to the game, its effects back in
++                const int aux = cmd - 0x05;
++                const uint16_t vol = w();
++                const uint32_t out = addr(), in = addr();
++                if (out)
++                    for (int c = 0; c < 3; ++c) store(out + c * 4 * SAMPLES, 3 + 3 * aux + c);
++                for (int c = 0; c < 3; ++c) add_scaled(c, in + c * 4 * SAMPLES, last_aux[aux], vol);
++                last_aux[aux] = vol;
++                break;
++            }
++            case 0x08: case 0x09: {
++                const int aux = cmd - 0x08, first = 3 + 3 * aux;
++                const uint16_t vol = w();
++                uint32_t a[6];
++                for (uint32_t& x : a) x = addr();
++                for (int c = 0; c < 3; ++c) store(a[0] + c * 4 * SAMPLES, first + c);
++                store(a[1], aux ? 11 : 10);  // aux C surround or right
++                const int dest[4] = {0, 1, 2, 9};
++                for (int c = 0; c < 4; ++c) add_scaled(dest[c], a[2 + c], last_aux[aux], vol);
++                last_aux[aux] = vol;
++                break;
++            }
++            case 0x0A: p += 8; break;  // compressor
++            case 0x0B: case 0x0C: {  // finished frame: volume, surround, then right/left pairs
++                const uint16_t vol = w();
++                const uint32_t surround = addr(), lr = addr();
++                store(surround, 2);
++                if (cmd == 0x0C) store(surround + 4 * SAMPLES, 9);
++                for (int i = 0; i < SAMPLES; ++i) {
++                    const int64_t v = last_main + ((int)vol - (int)last_main) * (i + 1) / SAMPLES;
++                    const int16_t l = clamp16(((int64_t)bus[0][i] * v) >> 15);
++                    const int16_t r = clamp16(((int64_t)bus[1][i] * v) >> 15);
++                    m.w16(lr + 4 * i, (uint16_t)r);
++                    m.w16(lr + 4 * i + 2, (uint16_t)l);
++                    st_peak = std::max(st_peak, std::abs((int)l));
++                }
++                last_main = vol;
++                break;
++            }
++            case 0x0D:  // Wii Remote speakers: silence
++                for (int c = 0; c < 4; ++c) {
++                    const uint32_t a = addr();
++                    for (int i = 0; i < 18; ++i) m.w16(a + 2 * i, 0);
++                }
++                break;
++            case 0x0E: return;
++            default: {
++                ++st_bad;
++                if (st_dumps < 4) {
++                    ++st_dumps;
++                    std::fprintf(stderr, "[AX] unknown command %04x at +%u, list %08x words %u:", cmd, (p - 2 - list) / 2, list, words);
++                    for (uint32_t i = 0; i < 64; ++i) std::fprintf(stderr, " %04x", m.r16(list + 2 * i));
++                    std::fprintf(stderr, "\n");
++                }
++                return;
++            }
++            }
++        }
++    }
++};
++
++}  // namespace nwii::runtime::ax
+diff --git a/nWiiRuntime/src/hw/hw_di.cpp b/nWiiRuntime/src/hw/hw_di.cpp
+index ffc02a7..159c9c7 100644
+--- a/nWiiRuntime/src/hw/hw_di.cpp
++++ b/nWiiRuntime/src/hw/hw_di.cpp
+@@ -99,7 +99,7 @@ static void di_execute() {
+ 
+             
+ 
+-            uint64_t ticks = 1000 + (uint64_t)length / 32;
++            uint64_t ticks = 81000 + (uint64_t)length / 32; // por: ~2 ms like a real drive; instant completion lost loader wake-ups
+             EventScheduler::get().schedule_after(ticks, [](CPUContext&, uint64_t) {
+                 di_cr &= ~1u;
+                 di_len = 0;
+diff --git a/nWiiRuntime/src/hw/hw_dsp.cpp b/nWiiRuntime/src/hw/hw_dsp.cpp
+index c402d3d..c0e4a6e 100644
+--- a/nWiiRuntime/src/hw/hw_dsp.cpp
++++ b/nWiiRuntime/src/hw/hw_dsp.cpp
+@@ -14,6 +14,8 @@ namespace nwii::runtime {
+ }
+ 
+ #include "runtime/event_scheduler.h"
++#include "ax_mixer.h"
++#include <cstdio>
+ 
+ namespace nwii::runtime::hw {
+ 
+@@ -62,7 +64,7 @@ static void ar_dma_execute() {
+     
+     
+     EventScheduler::get().schedule_after(
+-        (uint64_t)count / 2 + 64, [](CPUContext&, uint64_t) {
++        (uint64_t)count / 2 + 4000, [](CPUContext&, uint64_t) { // por: ~100 us minimum, same race
+             ar_cnt = 0;
+             dsp_control |= 0x0020;
+             dsp_update_pi();
+@@ -80,6 +82,11 @@ static std::mutex adma_mutex;
+ static std::vector<int16_t> adma_ring; 
+ 
+ 
++size_t dsp_audio_queued() {
++    std::lock_guard<std::mutex> lock(adma_mutex);
++    return adma_ring.size() / 2;
++}
++
+ size_t dsp_audio_pull(int16_t* out, size_t frames) {
+     std::lock_guard<std::mutex> lock(adma_mutex);
+     size_t have = adma_ring.size() / 2;
+@@ -102,12 +109,25 @@ static void adma_event_cb(CPUContext& ctx, uint64_t late) {
+         if (adma_ring.size() < 32000 * 2) {
+             uint32_t va = adma_addr | 0x80000000;
+             for (uint32_t i = 0; i + 3 < bytes; i += 4) {
+-                adma_ring.push_back((int16_t)g_mmu->read16(va + i));
+                 adma_ring.push_back((int16_t)g_mmu->read16(va + i + 2));
++                adma_ring.push_back((int16_t)g_mmu->read16(va + i));
+             }
++            // POR_AUDIODUMP=1: raw 32 kHz stereo of what the game plays.
++            static std::FILE* dump = std::getenv("POR_AUDIODUMP") ? std::fopen("audio.raw", "wb") : nullptr;
++            if (dump) std::fwrite(adma_ring.data() + adma_ring.size() - bytes / 2, 2, bytes / 2, dump);
+         }
+     }
+     
++    if (std::getenv("AX_LOG")) {
++        static int peak = 0, calls = 0;
++        std::lock_guard<std::mutex> lock(adma_mutex);
++        for (size_t k = adma_ring.size() > 320 ? adma_ring.size() - 320 : 0; k < adma_ring.size(); ++k)
++            peak = std::max(peak, std::abs((int)adma_ring[k]));
++        if (++calls % 2000 == 0) {
++            std::fprintf(stderr, "[AX] dma calls=%d peak=%d over 10 s\n", calls, peak);
++            peak = 0;
++        }
++    }
+     dsp_control |= 0x0008;
+     dsp_update_pi();
+ }
+@@ -205,12 +225,24 @@ void register_dsp(MMIODispatcher& dispatcher) {{
+                                 dsp_update_pi();
+                             });
+                     };
++                    static uint32_t s_list_words = 0;
+                     if (s_ax_state == 1) {
+-                        
++                        if (g_mmu) {
++                            static ax::Mixer mixer;
++                            mixer.m = {g_mmu->mem1.data(), (uint32_t)g_mmu->mem1.size(),
++                                       g_mmu->mem2.data(), (uint32_t)g_mmu->mem2.size()};
++                            mixer.run(mail & 0x1FFFFFFF, s_list_words);
++                        }
+                         reply(0x0002); 
+                         s_ax_state = 2;
+                     } else if ((mail & 0xFFFF0000u) == 0xBABE0000u) {
+                         s_ax_state = 1;
++                        s_list_words = mail & 0xFFFF;
++                    } else if (mail == 0xCDD10003u) {
++                        s_ax_state = 0;
++                    } else if (mail == 0xCDD10000u) {
++                        s_ax_state = 0;
++                        reply(0x0001);
+                     } else if (mail == 0xCDD10001u) {
+                         reply(0x0001); 
+                         s_ax_state = 0;
+@@ -267,7 +299,10 @@ void register_dsp(MMIODispatcher& dispatcher) {{
+                     if (s_adma_event_id != 0) {
+                         EventScheduler::get().cancel(s_adma_event_id);
+                     }
+-                    s_adma_event_id = EventScheduler::get().schedule_recurring(g_ctx_ptr->tb_freq / 200, adma_event_cb);
++                    // One interrupt per buffer, for as long as the buffer plays at 32 kHz
++                    // (GameCube AX uses 5 ms buffers, Wii AX 3 ms).
++                    const uint64_t frames = (uint64_t)(adma_control & 0x7FFF) * 32 / 4;
++                    s_adma_event_id = EventScheduler::get().schedule_recurring(g_ctx_ptr->tb_freq * frames / 32000, adma_event_cb);
+                 } else if (was_on && !(adma_control & 0x8000)) {
+                     if (s_adma_event_id != 0) {
+                         EventScheduler::get().cancel(s_adma_event_id);
+diff --git a/nWiiRuntime/src/hw/hw_ipc.cpp b/nWiiRuntime/src/hw/hw_ipc.cpp
+index e792d8b..da7e121 100644
+--- a/nWiiRuntime/src/hw/hw_ipc.cpp
++++ b/nWiiRuntime/src/hw/hw_ipc.cpp
+@@ -56,7 +56,9 @@ void ipc_post_reply(uint32_t req_addr) {
+ 
+ void register_ipc(MMIODispatcher& dispatcher) {{
+     dispatcher.register_region(0xCD000000, 0xCD00FFFF, 
+-        [](uint32_t addr) -> uint32_t {
++        [&dispatcher](uint32_t addr) -> uint32_t {
++            // Wii mirrors DI/SI/EXI/AI at 0xCD006xxx; same blocks as GameCube 0xCC006xxx.
++            if ((addr & 0x00FFF000) == 0x006000) return dispatcher.read32(addr - 0x01000000);
+             switch (addr & 0x00FFFFFF) {
+             case 0x000000: return ipc_ppc_msg;
+             case 0x000004: return ipc_ppc_ctrl;
+@@ -65,7 +67,8 @@ void register_ipc(MMIODispatcher& dispatcher) {{
+             default: return 0;
+             }
+         },
+-        [](uint32_t addr, uint32_t val) {
++        [&dispatcher](uint32_t addr, uint32_t val) {
++            if ((addr & 0x00FFF000) == 0x006000) { dispatcher.write32(addr - 0x01000000, val); return; }
+             switch (addr & 0x00FFFFFF) {
+             case 0x000000: {
+                 ipc_ppc_msg = val;
+@@ -96,7 +99,7 @@ void register_ipc(MMIODispatcher& dispatcher) {{
+                         
+ 
+                         ipc_ppc_ctrl &= ~0x01;
+-                        ipc_ppc_ctrl |= 0x2C; 
++                        ipc_ppc_ctrl |= 0x22;  // acknowledged only; the reply comes later
+                         g_ipc_interrupt_delay = 50;
+                     }
+                 }
+@@ -108,6 +111,12 @@ void register_ipc(MMIODispatcher& dispatcher) {{
+                 break;
+             }
+ 
++            case 0x000030: {
++                // Wii SDK acknowledges the IPC interrupt here (ACR IRQ flags).
++                if (val & 0x40000000) clear_pi_interrupt(0x00004000);
++                break;
++            }
++
+             case 0x00000C: {
+                 ipc_arm_ctrl &= ~(val & 0x03);
+                 if (!(ipc_arm_ctrl & 3)) {
+diff --git a/nWiiRuntime/src/hw/hw_vi.cpp b/nWiiRuntime/src/hw/hw_vi.cpp
+index d6891b9..fc02564 100644
+--- a/nWiiRuntime/src/hw/hw_vi.cpp
++++ b/nWiiRuntime/src/hw/hw_vi.cpp
+@@ -1,3 +1,4 @@
++#include <chrono>
+ #include "runtime/hw/hw.h"
+ #include <cstdlib>
+ #include "runtime/config.h"
+@@ -6,6 +7,10 @@
+ #include <cstring>
+ #include <algorithm>
+ 
++#include <atomic>
++
++std::atomic<int> g_por_speed{1};  // por: fast forward, retraces per 1/60 s
++
+ namespace nwii::runtime::hw {
+ 
+ static uint32_t vi_dcr = 0;
+@@ -29,6 +34,12 @@ static void vi_update_interrupt() {
+ }
+ 
+ void vi_trigger_interrupt() {
++    // Two callers (the frontend's vblank flag and the VI timer) both deliver
++    // retraces; keep the game at 60 per second.
++    static std::chrono::steady_clock::time_point last;
++    const auto now = std::chrono::steady_clock::now();
++    if (now - last < std::chrono::microseconds(15000 / g_por_speed.load())) return;
++    last = now;
+     if (std::getenv("NWII_VITRACE")) {
+         static int n = 0;
+         if (n++ < 40) std::cout << "[VItrig] #" << std::dec << n << "\n";

@@ -1,0 +1,271 @@
+diff --git a/lib/gfx/resources.hpp b/lib/gfx/resources.hpp
+index 3fdc0ee..16fa6f7 100644
+--- a/lib/gfx/resources.hpp
++++ b/lib/gfx/resources.hpp
+@@ -7,7 +7,7 @@ inline constexpr bool UseTextureBuffer = true;
+ inline constexpr uint64_t UniformBufferSize = 25165824; // 24 MiB
+ inline constexpr uint64_t VertexBufferSize = 5242880;   // 5 MiB
+ inline constexpr uint64_t IndexBufferSize = 2097152;    // 2 MiB
+-inline constexpr uint64_t StorageBufferSize = 8388608;  // 8 MiB
++inline constexpr uint64_t StorageBufferSize = 67108864; // 64 MiB (PoR battle scenes overflow 8 MiB)
+ inline constexpr uint64_t TextureUploadSize = 25165824; // 24 MiB
+ 
+ namespace detail {
+diff --git a/lib/gfx/texture_replacement.cpp b/lib/gfx/texture_replacement.cpp
+index 03dda46..4880b06 100644
+--- a/lib/gfx/texture_replacement.cpp
++++ b/lib/gfx/texture_replacement.cpp
+@@ -1162,7 +1162,9 @@ find_replacement_for_key_locked(const ReplacementKey& key) noexcept {
+   erase_cache_locked(key);
+   if constexpr (gx::texture::AsyncTextureReplacements) {
+     // Raw entry data is borrowed, so they must take the synchronous path.
+-    if (entry->kind != EntryKind::Raw) {
++    // Priority 1 is the controller's button pictures: they are swapped while playing, and loading
++    // them in the background showed the game's own art for a moment.
++    if (entry->kind != EntryKind::Raw && entry->priority != 1) {
+       gfx::TextureHandle thumbnailHandle;
+       Tier tier = Tier::Thumbnail;
+       if (entry->thumbnail.has_value() && !is_unsupported_texture_format(entry->thumbnail->format) &&
+diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
+index 490de4c..87a1466 100644
+--- a/lib/gx/gx.cpp
++++ b/lib/gx/gx.cpp
+@@ -456,6 +456,11 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
+   for (u8 i = 0; i < g_gxState.numTexGens; ++i) {
+     config.shaderConfig.tcgs[i] = g_gxState.tcgs[i];
+   }
++  // A texgen the game never wrote (or TEV samples past numTexGens) reads position, which every vertex has.
++  for (u8 i = 0; i < config.shaderConfig.tcgs.size(); ++i) {
++    if (config.shaderConfig.tcgs[i].src == GX_MAX_TEXGENSRC)
++      config.shaderConfig.tcgs[i].src = GX_TG_POS;
++  }
+   if (g_gxState.alphaCompare) {
+     config.shaderConfig.alphaCompare = g_gxState.alphaCompare;
+   }
+diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
+index 97f886f..468bd3e 100644
+--- a/lib/webgpu/gpu.cpp
++++ b/lib/webgpu/gpu.cpp
+@@ -90,6 +90,15 @@ struct Uniforms {
+     sampler_mode: u32,
+     frame_width: f32,
+     frame_height: f32,
++    picture_width: f32,
++    fxaa: u32,
++    brightness: f32,
++    saturation: f32,
++    sharpen: f32,
++    glow: f32,
++    scanlines: f32,
++    assist: u32,
++    bars: u32,
+ };
+ 
+ struct VertexOutput {
+@@ -169,13 +178,141 @@ fn sample_area(frag_position: vec4<f32>) -> vec4<f32> {
+ 
+ // END AREA SAMPLER REGION
+ 
++// por: FXAA, smooths stair steps in the finished picture.
++fn luma(c: vec3<f32>) -> f32 { return dot(c, vec3(0.299, 0.587, 0.114)); }
++fn tap(uv: vec2<f32>) -> vec3<f32> { return textureSampleLevel(t, s, uv, 0.0).rgb; }
++fn fxaa(uv: vec2<f32>, m: vec3<f32>) -> vec3<f32> {
++    let px = 1.0 / vec2<f32>(textureDimensions(t));
++    let nw = luma(tap(uv - px));
++    let ne = luma(tap(uv + vec2(px.x, -px.y)));
++    let sw = luma(tap(uv + vec2(-px.x, px.y)));
++    let se = luma(tap(uv + px));
++    let mid = luma(m);
++    let lo = min(mid, min(min(nw, ne), min(sw, se)));
++    let hi = max(mid, max(max(nw, ne), max(sw, se)));
++    if (hi - lo < max(0.0312, hi * 0.125)) {
++        return m;
++    }
++    var dir = vec2((sw + se) - (nw + ne), (nw + sw) - (ne + se));
++    let reduce = max((nw + ne + sw + se) * 0.03125, 0.0078125);
++    let scale = 1.0 / (min(abs(dir.x), abs(dir.y)) + reduce);
++    dir = clamp(dir * scale, vec2(-8.0), vec2(8.0)) * px;
++    let a = 0.5 * (tap(uv - dir / 6.0) + tap(uv + dir / 6.0));
++    let b = 0.5 * a + 0.25 * (tap(uv - dir * 0.5) + tap(uv + dir * 0.5));
++    let l = luma(b);
++    if (l < lo || l > hi) {
++        return a;
++    }
++    return b;
++}
++
++// por: contrast-limited sharpening, so edges get no bright or dark halos.
++fn sharpened(uv: vec2<f32>, m: vec3<f32>) -> vec3<f32> {
++    let px = 1.0 / vec2<f32>(textureDimensions(t));
++    let n = tap(uv - vec2(0.0, px.y));
++    let so = tap(uv + vec2(0.0, px.y));
++    let w = tap(uv - vec2(px.x, 0.0));
++    let e = tap(uv + vec2(px.x, 0.0));
++    let lo = min(m, min(min(n, so), min(w, e)));
++    let hi = max(m, max(max(n, so), max(w, e)));
++    return clamp(m + (4.0 * m - n - so - w - e) * uniforms.sharpen, lo, hi);
++}
++
++// por: soft light around the bright parts of the picture.
++fn glow(uv: vec2<f32>) -> vec3<f32> {
++    let radius = vec2(uniforms.frame_height / uniforms.frame_width, 1.0) * 0.018;
++    var sum = vec3<f32>(0.0);
++    for (var i = 0; i < 32; i++) {
++        let r = sqrt((f32(i) + 0.5) / 32.0);
++        let a = f32(i) * 2.39996323;
++        sum += max(tap(uv + vec2(cos(a), sin(a)) * r * radius) - vec3(0.65), vec3(0.0));
++    }
++    return sum / 32.0;
++}
++
++// por: color and screen effects over everything, side bars included.
++fn grade(c_in: vec3<f32>, uv: vec2<f32>) -> vec3<f32> {
++    var c = mix(vec3(luma(c_in)), c_in, uniforms.saturation);
++    c = pow(clamp(c, vec3(0.0), vec3(1.0)), vec3(exp2(-uniforms.brightness * 0.1)));
++    if (uniforms.assist != 0u) {
++        // Red/green color blindness: push reds toward pink, which greens never are.
++        c.b = min(c.b + max(c.r - max(c.g, c.b), 0.0) * 0.65, 1.0);
++    }
++    if (uniforms.scanlines > 0.0) {
++        c *= 1.0 - uniforms.scanlines * (0.5 + 0.5 * cos(uv.y * 240.0 * 6.2831853));
++    }
++    return c;
++}
++
+ @fragment
+ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
++    return vec4(grade(picture(in), in.uv), 1.0);
++}
++
++fn picture(in: VertexOutput) -> vec3<f32> {
+     var color = textureSample(t, s, in.uv);
+     if (uniforms.sampler_mode == 1u) {
+         color = sample_area(in.position);
+     }
+-    return vec4(color.rgb, 1.0);
++    if (uniforms.fxaa != 0u) {
++        color = vec4(fxaa(in.uv, color.rgb), color.a);
++    }
++    if (uniforms.sharpen > 0.0) {
++        color = vec4(sharpened(in.uv, color.rgb), color.a);
++    }
++    if (uniforms.glow > 0.0) {
++        color = vec4(color.rgb + glow(in.uv) * uniforms.glow, color.a);
++    }
++    // por: black bars beside a 4:3 picture get that picture scaled to cover the
++    // display, blurred and dimmed.
++    let w = uniforms.picture_width;
++    // The margin reaches into the picture: some backgrounds stop a few pixels short.
++    // A picture with black edges (safety warning, logos) keeps plain black bars.
++    var edge = 0.0;
++    var light = 0.0;
++    if (w > 0.0) {
++        for (var i = 0; i < 24; i++) {
++            let side = select(-1.0, 1.0, (i & 1) == 1) * (w * 0.5 - 0.02);
++            let c = textureSampleLevel(t, s, vec2(0.5 + side, (f32(i / 2) + 0.5) / 12.0), 0.0).rgb;
++            edge = max(edge, max(c.r, max(c.g, c.b)));
++            light += dot(c, vec3(1.0 / 3.0)) / 24.0;
++        }
++    }
++    // The game's picture sits 4 of 640 pixels right of centre and leaves a thin
++    // line at each end: cover those whatever their colour.
++    let dx = in.uv.x - 0.5;
++    // Black is filled like the bars are. Merely dark counts only next to a black
++    // bar, so dark art running on into the bar (clouds over a map) is left alone.
++    let top = max(color.r, max(color.g, color.b));
++    let beside = textureSampleLevel(t, s, vec2(0.5 + sign(dx) * (w * 0.5 + select(0.002, 0.009, dx > 0.0)), in.uv.y), 0.0).rgb;
++    let bare = max(beside.r, max(beside.g, beside.b)) < 0.02;
++    let plain = top < 0.02 || (top < 0.1 && bare) || min(color.r, min(color.g, color.b)) > 0.97;
++    let line = plain && ((dx > -w * 0.5 - 0.001 && dx < -w * 0.5 + 0.0095) || (dx > w * 0.5 - 0.0016 && dx < w * 0.5 + 0.008));
++    // Light cards also blend a faint seam into both edges, too grey to count as plain.
++    // The left one ends at the half-covered pixel where the picture starts.
++    let seam = light > 0.6 && ((dx > -w * 0.5 - 0.001 && dx < -w * 0.5 + 0.0078 + 1.5 / uniforms.frame_width) || (dx > w * 0.5 - 0.0016 && dx < w * 0.5 + 0.008));
++    if (edge > 0.03 && (seam || line || (abs(dx) > w * 0.5 && max(color.r, max(color.g, color.b)) < 0.02))) {
++        if (uniforms.bars != 0u) {
++            return vec3(select(0.0, 1.0, uniforms.bars == 2u));
++        }
++        let center = vec2(0.5) + (in.uv - vec2(0.5)) * w;
++        let lo = vec2(0.5 - w * 0.5 + 0.012, 0.002);
++        let hi = vec2(0.5 + w * 0.5 - 0.012, 0.998);
++        let radius = vec2(uniforms.frame_height / uniforms.frame_width, 1.0) * 0.05;
++        var sum = vec3<f32>(0.0);
++        var total = 0.0;
++        for (var i = 0; i < 96; i++) {
++            let r = sqrt((f32(i) + 0.5) / 96.0);
++            let a = f32(i) * 2.39996323;
++            let weight = exp(-2.5 * r * r);
++            let at = clamp(center + vec2(cos(a), sin(a)) * r * radius, lo, hi);
++            sum += weight * textureSampleLevel(t, s, at, 0.0).rgb;
++            total += weight;
++        }
++        // Light pictures (chapter cards) keep their brightness; dimming turns them grey.
++        return sum / total * mix(0.55, 1.05, smoothstep(0.5, 0.72, light));
++    }
++    return color.rgb;
+ }
+ )"sv;
+ 
+@@ -291,8 +428,14 @@ void set_resampler(AuroraSampler sampler) noexcept {
+ 
+ AuroraSampler get_resampler() noexcept { return g_Resampler; }
+ 
++float g_presentAspect = 0.f;  // shape to show the game picture in (0 = its own)
++
+ Viewport calculate_present_viewport(uint32_t surface_width, uint32_t surface_height, uint32_t content_width,
+                                     uint32_t content_height) noexcept {
++  if (g_presentAspect > 0.f) {
++    content_width = static_cast<uint32_t>(g_presentAspect * 10000.f);
++    content_height = 10000;
++  }
+   if (surface_width == 0 || surface_height == 0 || content_width == 0 || content_height == 0) {
+     return {};
+   }
+@@ -627,11 +770,26 @@ wgpu::BindGroup create_copy_bind_group(const TextureWithSampler& source) {
+   return g_device.CreateBindGroup(&bindGroupDescriptor);
+ }
+ 
++float g_barPicture = 0.f;
++bool g_fxaa = false;
++float g_brightness = 0.f, g_saturation = 1.f, g_sharpen = 0.f, g_glow = 0.f, g_scanlines = 0.f;
++bool g_colorAssist = false;
++int g_barStyle = 0;
++
+ ResampleUniformBlock resample_uniform(uint32_t width, uint32_t height) noexcept {
+   return {
+       .samplerMode = sampler_mode(g_Resampler.load(std::memory_order_acquire)),
+       .frameWidth = static_cast<float>(width),
+       .frameHeight = static_cast<float>(height),
++      .pictureWidth = g_barPicture,
++      .fxaa = g_fxaa ? 1u : 0u,
++      .brightness = g_brightness,
++      .saturation = g_saturation,
++      .sharpen = g_sharpen,
++      .glow = g_glow,
++      .scanlines = g_scanlines,
++      .assist = g_colorAssist ? 1u : 0u,
++      .bars = static_cast<uint32_t>(g_barStyle),
+   };
+ }
+ 
+diff --git a/lib/webgpu/gpu.hpp b/lib/webgpu/gpu.hpp
+index 62d4040..d3dd1b6 100644
+--- a/lib/webgpu/gpu.hpp
++++ b/lib/webgpu/gpu.hpp
+@@ -74,7 +74,16 @@ struct ResampleUniformBlock {
+   uint32_t samplerMode = 0;
+   float frameWidth = 0.f;
+   float frameHeight = 0.f;
+-  uint32_t padding = 0;
++  float pictureWidth = 0.f;  // por: share of the width a 4:3 picture fills, 0 = leave bars alone
++  uint32_t fxaa = 0;         // por: antialias the finished picture
++  // por: picture enhancements, all neutral at zero except saturation
++  float brightness = 0.f;
++  float saturation = 1.f;
++  float sharpen = 0.f;
++  float glow = 0.f;
++  float scanlines = 0.f;
++  uint32_t assist = 0;
++  uint32_t bars = 0;  // 0 blurred picture, 1 black, 2 white
+ };
+ ResampleUniformBlock resample_uniform(uint32_t width, uint32_t height) noexcept;
+ void resample(const wgpu::CommandEncoder& encoder, const TextureWithSampler& source,
